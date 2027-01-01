@@ -1,14 +1,19 @@
-# Personal Knowledge Assistant
+# EvidentiaAI
 
-A full-stack AI-powered assistant for managing, searching, and chatting with your personal documents. Built with FastAPI (Python) on the backend and Next.js (React) on the frontend.
+Ask questions about your own documents and get answers that link to the page they came from. Built with FastAPI (Python) on the backend and Next.js (React) on the frontend.
+
+Live site: https://evidentiaai.vercel.app
 
 ---
 
 ## Features
 - **User Authentication**: Email/password & Google OAuth login
-- **File Upload**: Upload PDF and Markdown files
-- **Document Parsing & Embedding**: Text extraction, chunking, embedding via Sentence Transformers, stored in ChromaDB
-- **Chat with Your Notes**: RAG-powered chat over your own documents using OpenRouter (OpenAI-compatible streaming)
+- **File Upload**: Upload PDF, text, Markdown and HTML files, up to 10 MB each. Scanned PDFs without text are not supported
+- **Document Parsing & Embedding**: Text is extracted page by page, split into chunks, embedded with Jina AI (or any OpenAI-compatible provider) and stored in Qdrant
+- **Chat with Your Notes**: RAG-powered chat over one document or all of them, with answers streamed from OpenRouter
+- **Cited Evidence**: Each answer comes with the passages used; open one to read its page
+- **Says When It Doesn't Know**: If no passage is relevant enough, the app says so instead of guessing
+- **Re-ranking**: When searching across all documents, results are re-ranked before they reach the model
 - **API Key Encryption**: Securely store and use your own LLM API keys
 - **Subscription Plans**: Free users have upload limits; 'pro' tier allows more
 - **Status Tracking**: Check document processing status
@@ -16,9 +21,10 @@ A full-stack AI-powered assistant for managing, searching, and chatting with you
 ---
 
 ## Tech Stack
-- **Backend**: FastAPI, SQLAlchemy, Alembic, ChromaDB, SentenceTransformers, httpx
+- **Backend**: FastAPI, SQLAlchemy, Alembic, httpx
+- **Search**: Qdrant (vectors), Jina AI (embeddings and re-ranking)
 - **Database**: PostgreSQL (via asyncpg)
-- **Frontend**: Next.js (App Router), React, TailwindCSS, Radix UI
+- **Frontend**: Next.js (App Router), React, TypeScript, TailwindCSS, Radix UI
 - **Other**: Google OAuth, JWT, python-dotenv, encryption (cryptography/fernet)
 
 ---
@@ -37,6 +43,8 @@ frontend/    # Next.js frontend app
 - Python 3.12+
 - Node.js (v18+ recommended)
 - PostgreSQL for backend DB
+- A Qdrant instance or Qdrant Cloud cluster
+- API keys for Jina AI (embeddings) and OpenRouter (language models)
 
 ### Backend Setup
 1. Install dependencies:
@@ -77,8 +85,13 @@ GOOGLE_CLIENT_SECRET=your_google_secret
 OPENROUTER_API_KEY=your_openrouter_key
 FERNET_SECRET=your_fernet_secret_for_encryption
 DATABASE_URL=postgresql+asyncpg://user:password@localhost/dbname
+FRONTEND_URL=http://localhost:3000
 FRONTEND_DASHBOARD_URL=http://localhost:3000/dashboard
+QDRANT_URL=your_qdrant_url
+QDRANT_API_KEY=your_qdrant_key
+EMBEDDING_API_KEY=your_jina_key
 ```
+Optional settings and their defaults are in `backend/.env.example` and `backend/app/core/config.py`. The frontend reads the API address from `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`).
 
 ---
 
@@ -102,17 +115,26 @@ FRONTEND_DASHBOARD_URL=http://localhost:3000/dashboard
 Auth codes include `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_USER_NOT_FOUND`, `AUTH_SESSION_REVOKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_USE_GOOGLE_SIGNIN`, `AUTH_EMAIL_TAKEN`, `AUTH_EMAIL_INVALID`, `AUTH_PASSWORD_TOO_SHORT`, `AUTH_PASSWORD_TOO_LONG` and `AUTH_OAUTH_*`. General codes include `VALIDATION_FAILED`, `RATE_LIMITED`, `NOT_FOUND` and `INTERNAL_ERROR`. The full list is in `backend/app/core/errors.py`. Every response also carries an `X-Request-ID` header.
 
 ### Documents
-- `POST /upload`: Upload PDF or Markdown document
+- `POST /upload`: Upload a PDF, text, Markdown or HTML document
 - `GET /documents`: List user’s documents
 - `DELETE /documents/{doc_id}`: Delete a document
+- `GET /documents/{doc_id}/pages/{page_number}`: Text of one page, for the reader
 - `GET /status/{doc_id}`: Status of document processing
 
 ### API Keys
 - `POST /api-key`: Set user's LLM API key (encrypted)
 - `GET /api-key`: Retrieve user's API key (decrypted)
+- `GET /api-key/status`: Whether a key is saved, without returning it
 
 ### Chat
-- `POST /chat`: Chat with a document (parameters: `doc_id`, `question`, `api_key` (optional), `model` (optional)). Streams LLM responses, retrieving document context using embedded similarity.
+- `POST /chat`: Ask a question. Body: `question`, `scope` (`document` or `workspace`), `doc_id` (document scope only), and optional `conversation_id`, `model` and `api_key`. Streams the answer, then its sources, as server-sent events.
+
+### Conversations
+- `GET /conversations`: List saved conversations
+- `POST /conversations`: Start a conversation
+- `GET /conversations/{conversation_id}`: Read one with its messages
+- `PATCH /conversations/{conversation_id}`: Rename
+- `DELETE /conversations/{conversation_id}`: Delete
 
 ---
 
@@ -131,9 +153,13 @@ npm test
 ---
 
 ## How it Works
-- Users upload documents (PDF/Markdown). Text is extracted, chunked, embedded via a transformer model, and stored in ChromaDB.
-- Users can then chat with any uploaded document using RAG (Retrieval-Augmented Generation), where relevant document pieces are fetched and sent to an LLM for contextual answers.
-- Users must supply their own LLM API key (stored encrypted in the DB), supporting privacy and cost control.
+1. An uploaded file is read page by page (or in sections, for files without pages) and split into overlapping chunks. Each chunk keeps its page number.
+2. The chunks are embedded in the background and stored in Qdrant. Page text is stored in PostgreSQL; the original file is not kept.
+3. A question is embedded and the closest chunks are fetched from Qdrant. When searching all documents, they are re-ranked and every relevant document gets a place.
+4. If the best match scores too low, the app says it couldn't find the answer and does not call the model.
+5. Otherwise the chunks are sent to the model, and the answer streams back with its sources.
+
+Users can save their own OpenRouter key, which is stored encrypted. Without one, the app uses the server's key.
 
 ---
 
@@ -143,4 +169,4 @@ Pull requests are welcome. For major changes, please open an issue first to disc
 ---
 
 ## License
-MIT (include your chosen license here)
+MIT
