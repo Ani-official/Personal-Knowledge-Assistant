@@ -127,7 +127,7 @@ export function APIKeyManager({
     switch (keyStatus) {
       case "linked":
         return (
-          <Badge variant="default" className="bg-green-500 hover:bg-green-600 text-xs">
+          <Badge variant="default" className="text-xs">
             <Check className="w-3 h-3 mr-1" />
             Linked
           </Badge>
@@ -162,9 +162,9 @@ export function APIKeyManager({
       {keyStatus === "linked" ? (
         /* Linked State - Compact */
         <div className="space-y-2">
-          <div className="flex items-center gap-2 p-2 bg-green-50 dark:bg-green-950/20 rounded text-xs border border-green-200 dark:border-green-800">
-            <Check className="w-3 h-3 text-green-600 flex-shrink-0" />
-            <span className="text-green-800 dark:text-green-200 font-medium">Securely linked to account</span>
+          <div className="flex items-center gap-2 p-2 bg-primary/8 rounded text-xs border border-primary/20">
+            <Check className="w-3 h-3 text-primary flex-shrink-0" />
+            <span className="text-foreground font-medium">Securely linked to account</span>
           </div>
           <Button variant="outline" size="sm" onClick={handleRemoveKey} className="w-full h-7 text-xs bg-transparent">
             Remove Key
@@ -187,6 +187,7 @@ export function APIKeyManager({
               variant="ghost"
               size="icon"
               className="absolute right-0 top-0 h-8 w-8 hover:bg-transparent"
+              aria-label={showKey ? "Hide API key" : "Show API key"}
               onClick={() => setShowKey(!showKey)}
             >
               {showKey ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -226,7 +227,7 @@ export function APIKeyManager({
               {loading ? "Linking..." : "Link Account"}
             </Button>
           </div>
-          <div className="p-3 text-xs text-blue-800 bg-blue-50 border border-blue-200 dark:bg-blue-950/20 dark:text-blue-200 rounded-md shadow-sm space-y-1">
+          <div className="p-3 text-xs text-muted-foreground bg-muted/60 rounded-md space-y-1">
             <p>
               <strong>Save Locally:</strong> Stored in your browser only
             </p>

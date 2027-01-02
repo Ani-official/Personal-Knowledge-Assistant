@@ -66,7 +66,8 @@ export default function FeedbackWidget() {
       {/* FAB */}
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full border border-border/60 bg-background/90 px-4 py-2.5 text-sm font-medium text-foreground shadow-lg backdrop-blur-sm transition-all hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+        // On phones it sits below the footer, where it can't cover the page.
+        className="z-40 mx-auto mb-10 flex min-h-11 items-center gap-2 rounded-full border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary sm:fixed sm:bottom-6 sm:right-6 sm:mb-0 sm:shadow-lg"
       >
         <MessageSquarePlus className="size-4" />
         Feedback
@@ -83,8 +84,8 @@ export default function FeedbackWidget() {
       {/* Panel */}
       <div
         className={cn(
-          "fixed bottom-20 right-6 z-50 w-80 rounded-2xl border border-border/60 bg-background shadow-2xl shadow-primary/10 transition-all duration-200",
-          open ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
+          "fixed bottom-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl sm:right-6 border border-border/60 bg-background shadow-2xl shadow-primary/10 transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:translate-y-0",
+          open ? "visible translate-y-0 opacity-100" : "invisible translate-y-3 opacity-0"
         )}
       >
         {/* Header */}
@@ -92,7 +93,8 @@ export default function FeedbackWidget() {
           <p className="text-sm font-semibold text-foreground">Share your feedback</p>
           <button
             onClick={handleClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Close feedback"
+            className="-m-1.5 rounded-lg p-2.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <X className="size-4" />
           </button>
@@ -101,7 +103,7 @@ export default function FeedbackWidget() {
         <div className="p-5 space-y-4">
           {done ? (
             <div className="flex flex-col items-center gap-3 py-4 text-center">
-              <CheckCircle2 className="size-10 text-emerald-500" />
+              <CheckCircle2 className="size-10 text-primary" />
               <p className="text-sm font-medium text-foreground">Thanks for the feedback!</p>
               <p className="text-xs text-muted-foreground">It helps us improve EvidentiaAI.</p>
             </div>
@@ -117,14 +119,16 @@ export default function FeedbackWidget() {
                       onMouseEnter={() => setHovered(star)}
                       onMouseLeave={() => setHovered(null)}
                       onClick={() => setRating(star === rating ? null : star)}
-                      className="p-0.5 transition-transform hover:scale-110"
+                      aria-label={`${star} ${star === 1 ? "star" : "stars"}`}
+                      aria-pressed={star === rating}
+                      className="p-1.5"
                     >
                       <Star
                         className={cn(
                           "size-6 transition-colors",
                           (hovered ?? rating ?? 0) >= star
                             ? "fill-amber-400 text-amber-400"
-                            : "text-muted-foreground/40"
+                            : "text-muted-foreground"
                         )}
                       />
                     </button>
@@ -133,20 +137,22 @@ export default function FeedbackWidget() {
               </div>
 
               {/* Name & email */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <input
                   type="text"
                   placeholder="Name (optional)"
+                aria-label="Name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-border/60 bg-muted/50 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-primary/40 focus:outline-none"
+                  className="w-full rounded-xl border border-border/60 bg-muted/50 px-3 py-2 text-base text-foreground sm:text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-ring/25"
                 />
                 <input
                   type="email"
                   placeholder="Email (optional)"
+                aria-label="Email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-border/60 bg-muted/50 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-primary/40 focus:outline-none"
+                  className="w-full rounded-xl border border-border/60 bg-muted/50 px-3 py-2 text-base text-foreground sm:text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-ring/25"
                 />
               </div>
 
@@ -154,9 +160,10 @@ export default function FeedbackWidget() {
               <textarea
                 rows={3}
                 placeholder="What do you think? Any bugs, ideas, or praise…"
+                aria-label="Your feedback"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                className="w-full resize-none rounded-xl border border-border/60 bg-muted/50 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-primary/40 focus:outline-none"
+                className="w-full resize-none rounded-xl border border-border/60 bg-muted/50 px-3 py-2 text-base text-foreground sm:text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-ring/25"
               />
 
               {error && <p className="text-xs text-destructive">{error}</p>}

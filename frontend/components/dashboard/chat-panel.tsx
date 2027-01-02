@@ -4,8 +4,6 @@ import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Loader2,
-  Bot,
-  User,
   ChevronDown,
   Key,
   X,
@@ -14,13 +12,13 @@ import {
   Plus,
   ArrowUp,
   ArrowRight,
-  ChevronRight,
 } from "lucide-react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { BrandMark } from "./brand-mark"
 import { ModelSelector } from "./model-selector"
 import UploadFAB from "@/components/ui/upload-fab"
-import { cn } from "@/lib/utils"
+import { cn, scrollBehavior } from "@/lib/utils"
 import { apiFetch, apiJson } from "@/lib/api"
 import { reportError, showErrorDialog } from "@/lib/error-dialog"
 import type { ChatMessage, ConversationDetail, ConversationSummary, Source } from "./types"
@@ -108,14 +106,14 @@ function CopyButton({
       type="button"
       onClick={handleCopy}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-background/85 px-2.5 py-1.5 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground",
+        "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:px-3",
         className
       )}
       aria-label={label}
       title={label}
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-      <span>{copied ? "Copied" : "Copy"}</span>
+      {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
+      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
     </button>
   )
 }
@@ -131,19 +129,13 @@ function CodeBlock({
   const languageLabel = inferCodeLanguage(className)
 
   return (
-    <div className="my-5 overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-950 shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/90 px-3 py-2">
-        <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-400">
-          {languageLabel}
-        </span>
-        <CopyButton
-          text={codeText}
-          label="Copy code block"
-          className="border-slate-700 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:bg-slate-800/90 hover:text-white"
-        />
+    <div className="my-5 overflow-hidden rounded-xl border border-border bg-muted/50">
+      <div className="flex items-center justify-between border-b border-border py-1 pl-4 pr-1.5">
+        <span className="text-xs font-medium text-muted-foreground">{languageLabel}</span>
+        <CopyButton text={codeText} label="Copy code block" />
       </div>
-      <pre className="overflow-x-auto px-4 py-4 text-[13px] leading-6 text-slate-100">
-        <code className={cn("font-mono text-[13px]", className)}>{children}</code>
+      <pre className="overflow-x-auto px-4 py-3.5 text-[13px] leading-6 text-foreground scrollbar-thin">
+        <code className={cn("font-mono", className)}>{children}</code>
       </pre>
     </div>
   )
@@ -151,7 +143,7 @@ function CodeBlock({
 
 const markdownComponents: Components = {
   p: ({ children }) => (
-    <p className="my-4 text-[15px] leading-7 text-foreground/95">{children}</p>
+    <p className="my-4 text-[15px] leading-7 text-foreground">{children}</p>
   ),
   h1: ({ children }) => (
     <h1 className="mt-8 mb-4 text-2xl font-semibold tracking-tight text-foreground">
@@ -188,7 +180,7 @@ const markdownComponents: Components = {
     </a>
   ),
   table: ({ children }) => (
-    <div className="my-5 overflow-x-auto rounded-2xl border border-border/70">
+    <div className="my-5 overflow-x-auto rounded-xl border border-border">
       <table className="min-w-full border-collapse text-sm">{children}</table>
     </div>
   ),
@@ -202,6 +194,19 @@ const markdownComponents: Components = {
   code: ({ children, className, ...props }) => {
     const codeText = String(children ?? "")
     const isBlock = Boolean(className?.includes("language-")) || codeText.includes("\n")
+
+    // Models often fence a single word or name. A whole code panel for that
+    // breaks up the sentence, so show it as inline code.
+    const isShortFence =
+      !className && codeText.endsWith("\n") && !codeText.trim().includes("\n") && codeText.trim().length <= 40
+
+    if (isShortFence) {
+      return (
+        <p className="my-4">
+          <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[13px]">{codeText.trim()}</code>
+        </p>
+      )
+    }
 
     if (isBlock) {
       return <CodeBlock className={className}>{children}</CodeBlock>
@@ -238,7 +243,7 @@ function MarkdownMessage({
           {content}
         </ReactMarkdown>
       ) : (
-        <span className="text-muted-foreground">&nbsp;</span>
+        <span>&nbsp;</span>
       )}
     </div>
   )
@@ -290,10 +295,16 @@ export default function ChatPanel({
       "meta-llama/llama-3.3-70b-instruct:free"
   )
   const [showScrollBtn, setShowScrollBtn] = useState(false)
+  // Before the first word arrives: looking for passages, then writing.
+  const [waitingFor, setWaitingFor] = useState<"passages" | "answer" | null>(null)
   const [showKeyBanner, setShowKeyBanner] = useState(false)
 
-  const scrollRef = useRef<HTMLDivElement>(null)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
+  // Follow the answer as it grows, until the reader scrolls up to re-read.
+  const followRef = useRef(true)
+  // A conversation this panel has just created by sending its first message.
+  // Its messages are already on screen, so it must not be fetched over them.
+  const createdConversationRef = useRef<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -317,6 +328,13 @@ export default function ChatPanel({
 
   useEffect(() => {
     let cancelled = false
+
+    if (activeConversationId && activeConversationId === createdConversationRef.current) {
+      createdConversationRef.current = null
+      return
+    }
+    createdConversationRef.current = null
+    followRef.current = true
 
     const loadConversation = async () => {
       if (!activeConversationId) {
@@ -354,14 +372,23 @@ export default function ChatPanel({
   }, [activeConversationId])
 
   useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [messages, aiTyping])
+    const el = scrollAreaRef.current
+    // Jump rather than glide: a smooth scroll restarted on every word lags
+    // behind the text it is following.
+    if (el && followRef.current) el.scrollTop = el.scrollHeight
+  }, [messages, aiTyping, waitingFor])
 
   const handleScroll = () => {
     const el = scrollAreaRef.current
     if (!el) return
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    followRef.current = atBottom
     setShowScrollBtn(!atBottom)
+  }
+
+  const scrollToBottom = () => {
+    const el = scrollAreaRef.current
+    el?.scrollTo({ top: el.scrollHeight, behavior: scrollBehavior() })
   }
 
   const adjustHeight = () => {
@@ -378,7 +405,9 @@ export default function ChatPanel({
     const userMessage: ChatMessage = { type: "user", text: trimmed }
     setMessages((prev) => [...prev, userMessage])
     setInput("")
-    setAiTyping(" ")
+    setAiTyping("")
+    setWaitingFor("passages")
+    followRef.current = true
     setLoading(true)
     localStorage.removeItem(draftKey)
 
@@ -398,6 +427,7 @@ export default function ChatPanel({
 
       const nextConversationId = res.headers.get("X-Conversation-Id")
       if (nextConversationId && nextConversationId !== activeConversationId) {
+        createdConversationRef.current = nextConversationId
         onConversationActivated({
           id: nextConversationId,
           scope: isWorkspace ? "workspace" : "document",
@@ -417,7 +447,7 @@ export default function ChatPanel({
       let aiResponse = ""
       let pendingSources: Source[] = []
       let finalized = false
-      setAiTyping("")
+      setWaitingFor("answer")
 
       const finalizeMessage = async () => {
         if (finalized) return
@@ -480,6 +510,7 @@ export default function ChatPanel({
             if (delta) {
               aiResponse += delta
               await new Promise((resolve) => setTimeout(resolve, 18))
+              setWaitingFor(null)
               setAiTyping(aiResponse)
             }
           } catch {
@@ -492,6 +523,7 @@ export default function ChatPanel({
       setAiTyping("")
       reportError(err, { title: "Message not sent", message: "Something went wrong sending your message. Please try again." })
     } finally {
+      setWaitingFor(null)
       setLoading(false)
     }
   }
@@ -505,39 +537,38 @@ export default function ChatPanel({
 
   return (
     <div className="flex h-full flex-col">
+      <div className="relative min-h-0 flex-1">
       <div
         ref={scrollAreaRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto scrollbar-thin"
+        className="h-full overflow-y-auto scrollbar-thin"
       >
         {conversationLoading ? (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             Loading conversation...
           </div>
-        ) : messages.length === 0 && !aiTyping ? (
-          <div className="mx-auto flex h-full max-w-2xl flex-col justify-center px-6 py-10">
+        ) : messages.length === 0 && !loading ? (
+          <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-5 py-10 sm:px-6">
             <p
-              className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-primary"
+              className="truncate text-sm font-medium text-primary"
               title={isWorkspace ? undefined : (documentName ?? undefined)}
             >
               Grounded in {isWorkspace ? "all documents" : (documentName ?? "this document")}
             </p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 className="mt-2 text-balance font-display text-3xl font-semibold tracking-tight sm:text-4xl">
               {isWorkspace ? "Ask anything across your documents" : "Ask anything about this document"}
             </h2>
             <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted-foreground">
-              {isWorkspace
-                ? "Every answer cites the files it came from, so you can check the source before you trust it."
-                : "Every answer cites the passages it came from, so you can check the source before you trust it."}
+              Answers come with the passages behind them, so you can check the source before you trust it.
             </p>
 
-            <div className="mt-8 flex flex-col gap-2.5">
+            <div className="mt-8 divide-y divide-border border-y border-border">
               {(isWorkspace
                 ? [
-                    { label: "Overview", question: "Summarize what my documents say about..." },
-                    { label: "Find", question: "Which files mention...?" },
-                    { label: "Compare", question: "Compare the guidance across documents" },
+                    { label: "Overview", question: "Summarize the main topics in my documents" },
+                    { label: "Find", question: "What dates or deadlines are mentioned?" },
+                    { label: "Compare", question: "Where do my documents agree or disagree?" },
                   ]
                 : [
                     { label: "Overview", question: "Summarize this document" },
@@ -551,21 +582,21 @@ export default function ChatPanel({
                     setInput(question)
                     textareaRef.current?.focus()
                   }}
-                  className="group flex items-center justify-between gap-4 rounded-xl border border-border/60 bg-card/40 px-4 py-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
+                  className="group flex min-h-14 w-full items-center justify-between gap-4 px-1 py-3 text-left transition-colors hover:text-primary"
                 >
                   <span className="min-w-0">
-                    <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">
+                    <span className="block text-xs text-muted-foreground">
                       {label}
                     </span>
-                    <span className="mt-0.5 block truncate text-[15px] font-medium">{question}</span>
+                    <span className="mt-0.5 block text-[15px] font-medium">{question}</span>
                   </span>
-                  <ArrowRight className="size-4 shrink-0 text-muted-foreground/50 transition-all group-hover:translate-x-0.5 group-hover:text-primary" />
+                  <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-4xl space-y-8 px-5 py-8">
+          <div className="mx-auto max-w-3xl space-y-9 px-5 py-8 sm:px-6">
             {messages.map((msg, i) => (
               <MessageBubble
                 key={i}
@@ -576,44 +607,44 @@ export default function ChatPanel({
               />
             ))}
 
-            {aiTyping && (
-              <div className="flex gap-3">
-                <Avatar type="ai" />
-                <div className="min-w-0 flex-1">
-                  {aiTyping.trim() ? (
-                    <div className="rounded-3xl rounded-tl-xl border border-border/60 bg-card/90 px-5 py-4 shadow-[0_18px_50px_rgba(15,23,42,0.06)] backdrop-blur-sm">
-                      <MarkdownMessage text={aiTyping} streaming />
-                    </div>
-                  ) : (
-                    <span className="typing-cursor text-muted-foreground">&nbsp;</span>
-                  )}
-                </div>
-              </div>
+            {loading && (aiTyping || waitingFor) && (
+              <AnswerRow>
+                {aiTyping ? (
+                  <MarkdownMessage text={aiTyping} streaming />
+                ) : (
+                  <p role="status" className="animate-pulse py-0.5 text-[15px] leading-7 text-muted-foreground">
+                    {waitingFor === "passages"
+                      ? isWorkspace
+                        ? "Searching your documents…"
+                        : "Searching this document…"
+                      : "Writing an answer from the passages found…"}
+                  </p>
+                )}
+              </AnswerRow>
             )}
-
-            <div ref={scrollRef} />
           </div>
         )}
       </div>
 
       {showScrollBtn && (
         <button
-          onClick={() => scrollRef.current?.scrollIntoView({ behavior: "smooth" })}
-          className="absolute bottom-24 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground shadow-md transition-colors hover:text-foreground"
+          onClick={scrollToBottom}
+          className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground shadow-md transition-colors hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:px-4"
         >
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className="size-3.5" />
           Scroll to bottom
         </button>
       )}
+      </div>
 
       {showKeyBanner && (
-        <div className="mx-4 mb-2 flex shrink-0 items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800/50 dark:bg-amber-950/30">
-          <Key className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <div className="mx-4 mb-2 flex shrink-0 items-start gap-3 rounded-xl border border-warning/30 bg-warning/8 px-4 py-3 text-sm">
+          <Key className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
           <div className="min-w-0 flex-1">
-            <p className="font-medium text-amber-900 dark:text-amber-200">
+            <p className="font-medium text-foreground">
               You&apos;ve used {FREE_CHAT_LIMIT} free AI responses
             </p>
-            <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300/80">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Add your own{" "}
               <a
                 href="https://openrouter.ai/keys"
@@ -623,26 +654,27 @@ export default function ChatPanel({
               >
                 OpenRouter API key
               </a>{" "}
-              (free credits available) in the sidebar to keep chatting without limits.
+              in the sidebar to use your own OpenRouter limits.
             </p>
           </div>
           <button
             onClick={() => setShowKeyBanner(false)}
-            className="shrink-0 text-amber-500 transition-colors hover:text-amber-700 dark:hover:text-amber-300"
+            aria-label="Dismiss"
+            className="-m-2 shrink-0 p-2 text-muted-foreground transition-colors hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      <div className="shrink-0 border-t border-border/50 bg-background p-4">
+      <div className="shrink-0 bg-background px-4 pb-4 pt-2">
         <div className="mx-auto max-w-3xl">
           {activeConversation?.document_deleted && (
             <div className="mb-3 rounded-2xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
               This conversation is read-only because its source document was deleted.
             </div>
           )}
-          <div className="relative flex flex-col rounded-2xl border border-border/60 bg-muted/50 shadow-sm transition-all focus-within:border-primary/50 focus-within:bg-background">
+          <div className="relative flex flex-col rounded-2xl border border-border bg-card shadow-sm transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-[3px] focus-within:ring-ring/15">
             <textarea
               ref={textareaRef}
               value={input}
@@ -658,9 +690,10 @@ export default function ChatPanel({
                   : "Ask a question about " +
                     (documentName ? shortenFilename(documentName) : "this document") +
                     "..."}
+              aria-label="Your question"
               rows={1}
               disabled={loading || conversationLoading || activeConversation?.document_deleted}
-              className="max-h-40 w-full resize-none overflow-y-auto bg-transparent px-4 pt-3.5 pb-2 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/60 disabled:opacity-60 scrollbar-thin"
+              className="max-h-40 w-full resize-none overflow-y-auto bg-transparent px-4 pt-3.5 pb-2 text-base leading-relaxed md:text-[15px] outline-none placeholder:truncate placeholder:text-muted-foreground disabled:opacity-60 scrollbar-thin"
             />
             <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
               <div className="flex min-w-0 items-center gap-2">
@@ -679,7 +712,7 @@ export default function ChatPanel({
                       variant="outline"
                       size="icon"
                       title="Upload a document"
-                      className="size-8 shrink-0 rounded-lg border-border/70 bg-background/60 text-muted-foreground hover:text-foreground"
+                      className="shrink-0 rounded-lg text-muted-foreground hover:text-foreground pointer-coarse:size-11"
                     >
                       <Plus className="size-4" />
                       <span className="sr-only">Upload a document</span>
@@ -689,14 +722,15 @@ export default function ChatPanel({
               </div>
 
               <div className="flex shrink-0 items-center gap-2.5">
-                <span className="hidden text-[11px] text-muted-foreground/60 sm:inline">
+                <span className="hidden text-xs text-muted-foreground sm:inline pointer-coarse:hidden">
                   Shift + Enter for new line
                 </span>
                 <Button
                   onClick={() => void sendMessage()}
                   disabled={loading || conversationLoading || !input.trim() || activeConversation?.document_deleted}
                   size="icon"
-                  className="size-8 shrink-0 rounded-lg shadow-sm shadow-primary/20"
+                  aria-label="Send question"
+                  className="shrink-0 rounded-lg pointer-coarse:size-11"
                 >
                   {loading ? (
                     <Loader2 className="size-4 animate-spin" />
@@ -707,11 +741,9 @@ export default function ChatPanel({
               </div>
             </div>
           </div>
-          <p className="mt-2 text-center text-[11px] text-muted-foreground/60">
+          <p className="mt-2 text-center text-xs text-muted-foreground">
             Answers are limited to{" "}
-            <span className="text-primary/80">
-              {isWorkspace ? "your uploaded documents" : "the uploaded document"}
-            </span>
+            {isWorkspace ? "your uploaded documents" : "the uploaded document"}
             . Verify important information.
           </p>
         </div>
@@ -720,24 +752,21 @@ export default function ChatPanel({
   )
 }
 
-function Avatar({ type }: { type: "user" | "ai" }) {
+/** An answer sits straight on the page, marked by the logo rather than a card. */
+function AnswerRow({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className={cn(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border shadow-sm",
-        type === "ai"
-          ? "border-primary/15 bg-primary/10 text-primary"
-          : "border-border/70 bg-muted text-muted-foreground"
-      )}
-    >
-      {type === "ai" ? <Bot className="h-4 w-4" /> : <User className="h-4 w-4" />}
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-4">
+      <BrandMark className="size-7 drop-shadow-none" />
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
 }
 
+const VISIBLE_PASSAGES = 2
+
 /**
- * The passages the answer was grounded in. Collapsed by default so the answer
- * stays the focus, and every row opens the reader at that exact passage.
+ * The passages the answer was grounded in. The strongest are always on show,
+ * since checking them is the point; each opens the reader at that passage.
  */
 function Evidence({
   sources,
@@ -746,67 +775,67 @@ function Evidence({
   sources: Source[]
   onOpenSource: (source: Source) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [showAll, setShowAll] = useState(false)
   const citable = sources.filter((source) => source.text)
 
   if (citable.length === 0) {
     // Older answers were stored before passages were kept; name the files at least.
     return (
-      <div className="flex flex-wrap items-center gap-1.5 px-1">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground/60">
-          Sources
-        </span>
-        {sources.map((source) => (
-          <span
-            key={`${source.doc_id}-${source.filename}`}
-            title={source.filename}
-            className="inline-flex max-w-[180px] truncate rounded-full border border-border/60 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-          >
-            {source.filename}
-          </span>
-        ))}
-      </div>
+      <p className="text-[13px] leading-6 text-muted-foreground">
+        <span className="font-medium text-foreground">Sources</span>{" "}
+        {Array.from(new Set(sources.map((source) => source.filename))).join(", ")}
+      </p>
     )
   }
 
-  return (
-    <div className="px-1">
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70 transition-colors hover:text-foreground"
-      >
-        <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
-        Evidence
-        <span className="font-normal normal-case tracking-normal text-muted-foreground/60">
-          {citable.length} {citable.length === 1 ? "passage" : "passages"}
-        </span>
-      </button>
+  const visible = showAll ? citable : citable.slice(0, VISIBLE_PASSAGES)
+  const hiddenCount = citable.length - VISIBLE_PASSAGES
 
-      {open && (
-        <div className="mt-2 space-y-1.5">
-          {citable.map((source, index) => (
+  return (
+    <section aria-label="Evidence">
+      <p className="mb-1.5 text-[13px] text-muted-foreground">
+        <span className="font-medium text-foreground">Evidence</span> · {citable.length}{" "}
+        {citable.length === 1 ? "passage" : "passages"}
+      </p>
+
+      <ul className="space-y-1">
+        {visible.map((source, index) => (
+          <li key={`${source.doc_id}-${source.page ?? "x"}-${index}`}>
             <button
-              key={`${source.doc_id}-${source.page ?? "x"}-${index}`}
               onClick={() => onOpenSource(source)}
-              className="group block w-full rounded-lg border border-border/60 bg-card/50 py-2.5 pl-3 pr-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/30"
+              className="group relative block w-full rounded-r-lg border-l-[3px] border-evidence-line/60 py-2 pl-3.5 pr-3 text-left transition-colors hover:border-evidence-line hover:bg-evidence/25"
             >
-              <span className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate text-[12px] font-medium text-primary">
-                  {source.filename}
-                  {source.page ? ` · page ${source.page}` : ""}
+              <span className="flex items-baseline justify-between gap-3 text-[13px]">
+                <span className="flex min-w-0 items-baseline">
+                  <span className="truncate font-medium text-foreground" title={source.filename}>
+                    {source.filename}
+                  </span>
+                  {source.page && (
+                    <span className="shrink-0 text-muted-foreground">&nbsp;· page {source.page}</span>
+                  )}
                 </span>
-                <span className="shrink-0 text-[11px] text-muted-foreground/70 group-hover:text-primary">
+                <span className="shrink-0 text-xs text-muted-foreground transition-colors group-hover:text-foreground">
                   {source.page ? "Open page" : "View passage"}
                 </span>
               </span>
-              <span className="mt-1 block text-[13px] leading-6 text-muted-foreground">
-                &ldquo;{truncatePassage(source.text ?? "")}&rdquo;
+              <span className="mt-0.5 line-clamp-2 text-[13px] leading-6 text-muted-foreground">
+                {truncatePassage(source.text ?? "")}
               </span>
             </button>
-          ))}
-        </div>
+          </li>
+        ))}
+      </ul>
+
+      {hiddenCount > 0 && (
+        <button
+          onClick={() => setShowAll(!showAll)}
+          aria-expanded={showAll}
+          className="mt-1 rounded-md py-1.5 text-[13px] font-medium text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
+        >
+          {showAll ? "Show fewer" : `Show ${hiddenCount} more`}
+        </button>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -823,34 +852,25 @@ function MessageBubble({
 }: ChatMessage & { onOpenSource: (source: Source) => void }) {
   if (type === "user") {
     return (
-      <div className="flex justify-end gap-3">
-        <div className="max-w-[80%] rounded-3xl rounded-tr-lg bg-primary px-4 py-3.5 text-sm leading-7 text-primary-foreground shadow-[0_12px_30px_rgba(8,145,178,0.18)]">
+      <div className="flex justify-end">
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-[15px] leading-7 text-accent-foreground [overflow-wrap:anywhere]">
           {text}
         </div>
-        <Avatar type="user" />
       </div>
     )
   }
 
   return (
-    <div className="group flex gap-3">
-      <Avatar type="ai" />
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="overflow-hidden rounded-3xl rounded-tl-xl border border-border/60 bg-card/90 shadow-[0_18px_50px_rgba(15,23,42,0.06)] backdrop-blur-sm">
-          <div className="flex items-center justify-end border-b border-border/50 px-3 py-2">
-            <CopyButton
-              text={text}
-              label="Copy full response"
-              className="opacity-70 transition-opacity hover:opacity-100 group-hover:opacity-100"
-            />
-          </div>
-          <div className="px-5 py-4">
-            <MarkdownMessage text={text} />
-          </div>
-        </div>
-        {sources && sources.length > 0 && <Evidence sources={sources} onOpenSource={onOpenSource} />}
+    <AnswerRow>
+      <MarkdownMessage text={text} />
+      <div className="-ml-2 mt-2">
+        <CopyButton text={text} label="Copy answer" />
       </div>
-    </div>
+      {sources && sources.length > 0 && (
+        <div className="mt-3">
+          <Evidence sources={sources} onOpenSource={onOpenSource} />
+        </div>
+      )}
+    </AnswerRow>
   )
 }
-

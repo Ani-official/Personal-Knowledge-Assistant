@@ -166,12 +166,23 @@ export default function UploadFAB({
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleFileDrop}
             onClick={() => !file && fileInputRef.current?.click()}
+            // Only a control while it opens the file picker; once a file is
+            // chosen it just holds the file and its remove button.
+            {...(!file && {
+              role: "button",
+              tabIndex: 0,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key !== "Enter" && e.key !== " ") return
+                e.preventDefault()
+                fileInputRef.current?.click()
+              },
+            })}
             className={cn(
-              "relative min-w-0 border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all duration-200",
+              "relative min-w-0 border-2 border-dashed rounded-xl p-8 text-center transition-[background-color,border-color] duration-150 outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50",
               isDragging
-                ? "border-primary bg-primary/5 scale-[1.01]"
+                ? "border-primary bg-primary/5"
                 : file
-                ? "border-primary/40 bg-primary/5 cursor-default"
+                ? "border-primary/40 bg-primary/5"
                 : "border-border hover:border-primary/40 hover:bg-muted/50"
             )}
           >
@@ -200,7 +211,8 @@ export default function UploadFAB({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="flex-shrink-0 h-7 w-7"
+                    className="flex-shrink-0 size-9"
+                    aria-label="Remove file"
                     onClick={(e) => { e.stopPropagation(); setFile(null) }}
                   >
                     <X className="w-3.5 h-3.5" />
@@ -209,7 +221,7 @@ export default function UploadFAB({
               </div>
             ) : (
               <div>
-                <UploadCloud className="w-10 h-10 text-muted-foreground/50 mx-auto mb-3" />
+                <UploadCloud className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
                 <p className="text-sm font-medium mb-1">Drop a file or click to browse</p>
                 <p className="text-xs text-muted-foreground">PDF, TXT, MD, HTML up to 10MB</p>
               </div>
@@ -222,7 +234,7 @@ export default function UploadFAB({
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   {isDone ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
                   ) : (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   )}

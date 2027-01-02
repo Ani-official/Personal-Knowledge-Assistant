@@ -11,7 +11,7 @@ const audience = [
     icon: GraduationCap,
     title: "Research and study",
     description:
-      "Turn lecture notes, source readings, and long PDFs into a focused study surface that answers from the actual material.",
+      "Turn lecture notes, source readings, and long PDFs into something you can question, with answers from the material itself.",
     points: ["Summaries from assigned readings", "Fast revision before exams"],
     layout: "featured",
   },
@@ -19,16 +19,16 @@ const audience = [
     icon: BriefcaseBusiness,
     title: "Client and internal work",
     description:
-      "Interrogate proposals, contracts, policies, and strategy decks without hunting through tabs or skimming 70 pages manually.",
-    points: ["Ask clause-specific questions", "Review decks and reports faster"],
+      "Question proposals, policies, and reports without skimming every page by hand.",
+    points: ["Ask clause-specific questions", "Find the page that matters"],
     layout: "compact",
   },
   {
     icon: BookOpenCheck,
     title: "Personal knowledge archives",
     description:
-      "Build a polished second-brain workflow where uploaded files become an answerable archive instead of a folder you rarely revisit.",
-    points: ["Turn saved files into recallable context", "Keep a calmer long-term knowledge system"],
+      "Turn saved files into an archive you can ask, instead of a folder you rarely open.",
+    points: ["Search across every document", "Keep answers with their sources"],
     layout: "compact",
   },
 ]
@@ -45,19 +45,19 @@ export default function WhoIsItForSection() {
             <div className="flex size-14 items-center justify-center rounded-3xl bg-primary/10 text-primary">
               <Shapes className="size-6" />
             </div>
-            <p className="mt-8 text-sm font-semibold uppercase tracking-[0.24em] text-muted-foreground/75">Use cases</p>
+            <p className="mt-8 text-sm font-semibold uppercase tracking-[0.24em] text-muted-foreground">Use cases</p>
             <h2 className="mt-4 text-balance font-display text-4xl font-semibold tracking-tight sm:text-5xl">
               Designed for people who need trustworthy answers from dense documents.
             </h2>
             <p className="mt-5 max-w-lg text-lg leading-8 text-muted-foreground">
-              The product story is simple: upload a file, ask a clear question, and get a grounded answer that reflects what is actually in the document.
+              Upload a file, ask a clear question, and get an answer that reflects what the document actually says.
             </p>
 
             <div className="mt-10 grid gap-3">
               {[
-                "Premium interface that feels calm during deep work",
-                "Fast enough for daily operational questions",
-                "Structured for personal archives and team docs alike",
+                "Ask one document, or all of them at once",
+                "See the passages behind the answer",
+                "Pick up saved chats where you left off",
               ].map((item) => (
                 <div key={item} className="flex items-center gap-3 rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
                   <SearchCheck className="size-4 text-primary" />
@@ -68,7 +68,7 @@ export default function WhoIsItForSection() {
           </div>
 
           <div className="grid gap-5">
-            <div className="premium-panel hover-lift rounded-[1.75rem] p-7 sm:p-8">
+            <div className="premium-panel rounded-[1.75rem] p-7 sm:p-8">
               <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
                 <div className="max-w-xl">
                   <div className="flex size-12 items-center justify-center rounded-2xl bg-accent/30 text-accent-foreground">
@@ -93,7 +93,7 @@ export default function WhoIsItForSection() {
               {secondary.map(({ icon: Icon, title, description, points }) => (
                 <div
                   key={title}
-                  className="premium-panel hover-lift rounded-[1.75rem] p-7"
+                  className="premium-panel rounded-[1.75rem] p-7"
                 >
                   <div className="flex size-12 items-center justify-center rounded-2xl bg-accent/30 text-accent-foreground">
                     <Icon className="size-5" />

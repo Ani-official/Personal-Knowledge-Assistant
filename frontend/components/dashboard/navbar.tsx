@@ -13,10 +13,10 @@ function StatusPill({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        "hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline",
+        "hidden shrink-0 rounded-full px-2 py-0.5 text-xs font-medium sm:inline",
         status === "done" && "bg-primary/10 text-primary",
         status === "failed" && "bg-destructive/10 text-destructive",
-        status !== "done" && status !== "failed" && "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+        status !== "done" && status !== "failed" && "bg-warning/10 text-warning"
       )}
     >
       {label}
@@ -98,14 +98,14 @@ export function DashboardNavbar({
       <LibraryBig className="size-3.5 shrink-0 text-primary/70" />
       <span className="truncate font-medium">All documents</span>
       <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-        {documents.length} indexed
+        {documents.filter((doc) => doc.status === "done").length} indexed
       </span>
     </>
   )
 
   return (
     <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 sm:px-4">
-      <div className="flex min-w-0 flex-1 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 sm:flex-1">
         <div className="lg:hidden">
           <MobileSidebarDrawer
             documents={documents}
@@ -127,7 +127,7 @@ export function DashboardNavbar({
 
       </div>
 
-      <div className="flex min-w-0 shrink items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-2 sm:flex-initial">
         <div className="flex min-w-0 max-w-[420px] shrink items-center gap-2 rounded-full border border-border/60 bg-card/70 px-3 py-1.5 text-sm shadow-sm">
           {scopePill}
         </div>
@@ -147,11 +147,11 @@ export function DashboardNavbar({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+      <div className="flex shrink-0 items-center justify-end gap-1 sm:flex-1">
         <button
           onClick={handleTakeTour}
           title="Take the tour"
-          className="flex size-8 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+          className="flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
         >
           <HelpCircle className="size-[18px]" strokeWidth={1.75} />
           <span className="sr-only">Take the tour</span>

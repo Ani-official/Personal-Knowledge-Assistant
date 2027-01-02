@@ -1,3 +1,5 @@
+import Link from "next/link"
+
 export default function Footer() {
   return (
     <footer className="px-4 pb-12 pt-6 sm:px-6">
@@ -5,12 +7,12 @@ export default function Footer() {
         <div>
           <div className="font-semibold text-foreground">EvidentiaAI</div>
           <p className="mt-2 max-w-md leading-6">
-            A premium RAG workspace for asking better questions and getting answers grounded in the files you provide.
+            Ask your documents. Check the evidence.
           </p>
         </div>
         <div className="flex items-center gap-4">
-          <a href="/terms" className="transition-colors hover:text-foreground">Terms</a>
-          <a href="/privacy" className="transition-colors hover:text-foreground">Privacy</a>
+          <Link href="/terms" className="py-2 transition-colors hover:text-foreground">Terms</Link>
+          <Link href="/privacy" className="py-2 transition-colors hover:text-foreground">Privacy</Link>
         </div>
         <p>© {new Date().getFullYear()} EvidentiaAI. All rights reserved.</p>
       </div>

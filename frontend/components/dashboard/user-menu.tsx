@@ -58,7 +58,7 @@ export default function UserMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           className={cn(
-            "flex size-8 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground",
+            "flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground",
             "outline-hidden transition-shadow hover:shadow-md hover:shadow-primary/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           )}
         >
