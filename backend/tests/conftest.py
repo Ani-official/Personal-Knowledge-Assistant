@@ -31,6 +31,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.rate_limit import limiter
 from app.db.session import get_db
 from app.models.user import User
+from app.models.user_api_key import UserAPIKey
 from main import app
 
 
@@ -42,8 +43,9 @@ async def db_sessionmaker():
         poolclass=StaticPool,
     )
     async with engine.begin() as conn:
-        # Only the users table: the other models use Postgres-only column types.
+        # Only these tables: some other models use Postgres-only column types.
         await conn.run_sync(User.__table__.create)
+        await conn.run_sync(UserAPIKey.__table__.create)
     maker = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
     yield maker
     await engine.dispose()

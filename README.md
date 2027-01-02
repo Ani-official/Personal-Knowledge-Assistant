@@ -120,7 +120,7 @@ Auth codes include `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIR
 
 ### API Keys
 - `POST /api-key`: Set user's LLM API key (encrypted)
-- `GET /api-key`: Retrieve user's API key (decrypted)
+- `DELETE /api-key`: Delete the stored key
 - `GET /api-key/status`: Whether a key is saved, without returning it
 
 ### Chat

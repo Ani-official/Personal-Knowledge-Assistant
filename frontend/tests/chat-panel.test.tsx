@@ -1,9 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import ChatPanel from "@/components/dashboard/chat-panel"
 import type { Source } from "@/components/dashboard/types"
+import { ErrorDialogHost } from "@/components/ui/error-dialog"
+import { dismissErrorDialog } from "@/lib/error-dialog"
 import { setSession } from "@/lib/session"
 import { jsonResponse, makeToken } from "./helpers"
 
@@ -110,5 +112,42 @@ describe("ChatPanel sending", () => {
     expect(screen.getByText("24 days.")).toBeInTheDocument()
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
     expect(fetch.mock.calls.some(([url]) => String(url).includes("/conversations/c9"))).toBe(false)
+  })
+})
+
+describe("ChatPanel API key", () => {
+  async function ask(events: unknown[], headers: Record<string, string> = {}) {
+    const fetch = routeFetch({ "/chat/": () => new Response(sse(...events), { status: 200, headers }) })
+    renderPanel()
+    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), "Hi")
+    await userEvent.click(screen.getByRole("button", { name: "Send question" }))
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][]
+    await waitFor(() => expect(calls.some(([url]) => url.includes("/chat/"))).toBe(true))
+    return JSON.parse(String(calls.find(([url]) => url.includes("/chat/"))![1].body))
+  }
+
+  it("sends a key saved in this browser", async () => {
+    localStorage.setItem("user-api-key", " sk-local ")
+    expect((await ask(["[DONE]"])).api_key).toBe("sk-local")
+  })
+
+  it("leaves the key out when there is none, or when one is linked to the account", async () => {
+    expect(await ask(["[DONE]"])).not.toHaveProperty("api_key")
+    cleanup()
+    localStorage.setItem("user-api-key", "sk-old")
+    localStorage.setItem("knowai-key-linked", "true")
+    expect(await ask(["[DONE]"])).not.toHaveProperty("api_key")
+  })
+
+  it("blames the key only when it is the user's own", async () => {
+    const rejected = { error: "Upstream API error", key_rejected: true }
+    await ask([rejected])
+    render(<ErrorDialogHost />)
+    expect(await screen.findByText("Your API key was rejected")).toBeInTheDocument()
+    cleanup()
+    dismissErrorDialog()
+    await ask([rejected], { "X-Fallback-Key": "true" })
+    render(<ErrorDialogHost />)
+    expect(await screen.findByText("The model couldn't answer")).toBeInTheDocument()
   })
 })

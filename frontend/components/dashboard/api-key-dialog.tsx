@@ -20,8 +20,6 @@ export default function ApiKeyDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -31,7 +29,7 @@ export default function ApiKeyDialog({
             Add your OpenRouter key to unlock every model. Free models work without one.
           </DialogDescription>
         </DialogHeader>
-        <APIKeyManager apiBase={apiBase} />
+        <APIKeyManager />
       </DialogContent>
     </Dialog>
   )

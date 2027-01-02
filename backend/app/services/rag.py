@@ -343,6 +343,9 @@ async def query_llm(
                     except Exception:
                         err_text = f"HTTP {response.status_code} (no body)"
                     error_event = {"error": f"Upstream API error: {err_text}"}
+                    if response.status_code == 401:
+                        # Lets the client point at the API key, not the model.
+                        error_event["key_rejected"] = True
                     yield f"data: {json.dumps(error_event)}\n\n"
                     return
 

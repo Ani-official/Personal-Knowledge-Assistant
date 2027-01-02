@@ -20,19 +20,12 @@ import { ModelSelector } from "./model-selector"
 import UploadFAB from "@/components/ui/upload-fab"
 import { cn, scrollBehavior } from "@/lib/utils"
 import { apiFetch, apiJson } from "@/lib/api"
+import { getLocalApiKey, hasOwnApiKey } from "@/lib/api-key"
 import { reportError, showErrorDialog } from "@/lib/error-dialog"
 import type { ChatMessage, ConversationDetail, ConversationSummary, Source } from "./types"
 
 const FREE_CHAT_LIMIT = 5
 const FREE_CHAT_COUNT_KEY = "knowai-free-chat-count"
-
-function hasOwnApiKey(): boolean {
-  if (typeof window === "undefined") return false
-  return !!(
-    localStorage.getItem("user-api-key") ||
-    localStorage.getItem("knowai-key-linked")
-  )
-}
 
 function getFreeCount(): number {
   return parseInt(localStorage.getItem(FREE_CHAT_COUNT_KEY) ?? "0", 10)
@@ -413,6 +406,8 @@ export default function ChatPanel({
 
     if (textareaRef.current) textareaRef.current.style.height = "auto"
 
+    const localApiKey = getLocalApiKey()
+
     try {
       const res = await apiFetch("/chat/", {
         method: "POST",
@@ -422,6 +417,7 @@ export default function ChatPanel({
           ...(activeConversationId ? { conversation_id: activeConversationId } : {}),
           question: trimmed,
           model: selectedModel,
+          ...(localApiKey ? { api_key: localApiKey } : {}),
         }),
       })
 
@@ -483,11 +479,21 @@ export default function ChatPanel({
           try {
             const parsed = JSON.parse(data)
             if (parsed?.error) {
-              showErrorDialog({
-                title: "The model couldn't answer",
-                message: "Try a different model, or ask about a shorter document.",
-                code: "CHAT_MODEL_ERROR",
-              })
+              // Only blame the key when it is the user's own.
+              const ownKeyRejected = parsed.key_rejected && res.headers.get("X-Fallback-Key") !== "true"
+              showErrorDialog(
+                ownKeyRejected
+                  ? {
+                      title: "Your API key was rejected",
+                      message: "OpenRouter didn't accept your key. Check it in the API key settings, or remove it to go back to the free responses.",
+                      code: "CHAT_KEY_REJECTED",
+                    }
+                  : {
+                      title: "The model couldn't answer",
+                      message: "Try a different model, or ask about a shorter document.",
+                      code: "CHAT_MODEL_ERROR",
+                    }
+              )
               setAiTyping("")
               await onConversationChanged()
               return
