@@ -159,7 +159,7 @@ async def chat_with_doc(
         doc_id_to_filename = {d.doc_id: d.filename for d in user_docs}
         doc_ids = list(doc_id_to_filename.keys())
 
-        matches = await get_workspace_context_chunks(doc_ids, question)
+        matches = await get_workspace_context_chunks(db, doc_ids, question)
 
         if not matches or not has_sufficient_context(matches):
             return StreamingResponse(
@@ -196,7 +196,7 @@ async def chat_with_doc(
     if not doc_id:
         raise HTTPException(status_code=400, detail="doc_id required for document scope")
 
-    matches = await get_context_chunks(doc_id, question, top_k=4)
+    matches = await get_context_chunks(db, doc_id, question, top_k=4)
 
     if not matches or not isinstance(matches, list):
         raise HTTPException(status_code=404, detail="No relevant context found")

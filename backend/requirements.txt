@@ -11,6 +11,7 @@ itsdangerous==2.2.0
 sqlalchemy==2.0.41
 alembic==1.16.4
 asyncpg==0.30.0   # Async Postgres driver
+pgvector==0.4.1   # Vector column type and operators
 
 # Auth and security
 authlib==1.6.1
@@ -36,7 +37,6 @@ httpx==0.28.1
 markdown==3.8.2
 
 # AI/NLP features
-qdrant-client==1.9.1
 openai==1.58.1
 
 # Rate limiting

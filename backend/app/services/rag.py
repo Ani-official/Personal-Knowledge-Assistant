@@ -2,19 +2,18 @@
 import json
 import asyncio
 import logging
-import uuid
 from typing import Any, AsyncGenerator, List
 
 from openai import AsyncOpenAI
-from qdrant_client.models import PointStruct, Filter, FieldCondition, MatchValue, MatchAny
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.utils.compression import decompress_text
 from app.models.document import Document
 from app.models.document_page import DocumentPage
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal
-from app.services.vector_store import qdrant_client, COLLECTION_NAME
+from app.services.vector_store import add_chunks, search_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +102,7 @@ async def embed_texts(texts: List[str], batch_size: int = 96) -> List[List[float
 
 async def embed_and_store(compressed_pages: List[bytes], doc_id: str, page_label: str = "page"):
     """
-    Decompress each page, chunk it, embed via OpenAI, and upsert into Qdrant.
+    Decompress each page, chunk it, embed it, and store it for search.
 
     Page text is also persisted to document_pages so the reader can show the
     passage in context — the uploaded file itself is never kept.
@@ -120,28 +119,12 @@ async def embed_and_store(compressed_pages: List[bytes], doc_id: str, page_label
 
         embeddings = await embed_texts([c["text"] for c in chunked])
 
-        points = [
-            PointStruct(
-                id=str(uuid.uuid4()),
-                vector=embedding,
-                payload={
-                    "source": doc_id,
-                    "chunk": i,
-                    "text": chunk["text"],
-                    "page": chunk["page"],
-                },
-            )
-            for i, (chunk, embedding) in enumerate(zip(chunked, embeddings))
-        ]
-
-        for i in range(0, len(points), 50):
-            await qdrant_client.upsert(collection_name=COLLECTION_NAME, points=points[i : i + 50])
-
         async with AsyncSessionLocal() as session:
             session.add_all(
                 DocumentPage(doc_id=doc_id, page_number=number, text=text)
                 for number, text in enumerate(pages, start=1)
             )
+            await add_chunks(session, doc_id, chunked, embeddings)
             await session.execute(
                 update(Document)
                 .where(Document.doc_id == doc_id)
@@ -151,7 +134,7 @@ async def embed_and_store(compressed_pages: List[bytes], doc_id: str, page_label
 
         _processing_errors.pop(doc_id, None)
         logger.info(
-            f"[OK] Stored {len(points)} embeddings across {len(pages)} pages for doc_id={doc_id}"
+            f"[OK] Stored {len(chunked)} embeddings across {len(pages)} pages for doc_id={doc_id}"
         )
 
     except Exception as e:
@@ -169,32 +152,17 @@ async def embed_and_store(compressed_pages: List[bytes], doc_id: str, page_label
             logger.exception(f"[FAILED] Could not update status to 'failed' for doc_id={doc_id}: {db_err}")
 
 
-async def get_context_chunks(doc_id: str, query: str, top_k: int = 3) -> List[dict[str, Any]]:
+async def get_context_chunks(
+    db: AsyncSession, doc_id: str, query: str, top_k: int = 3
+) -> List[dict[str, Any]]:
     """
-    Retrieve top-k most relevant chunks for doc_id using OpenAI embeddings + Qdrant.
+    Retrieve top-k most relevant chunks for doc_id.
     """
     try:
         query_embeddings = await embed_texts([query])
         query_vector = query_embeddings[0]
 
-        results = await qdrant_client.search(
-            collection_name=COLLECTION_NAME,
-            query_vector=query_vector,
-            query_filter=Filter(
-                must=[FieldCondition(key="source", match=MatchValue(value=doc_id))]
-            ),
-            limit=top_k,
-        )
-        return [
-            {
-                "text": hit.payload["text"],
-                "score": getattr(hit, "score", 0.0) or 0.0,
-                "chunk": hit.payload.get("chunk"),
-                "page": hit.payload.get("page"),
-            }
-            for hit in results
-            if hit.payload and "text" in hit.payload
-        ]
+        return await search_chunks(db, [doc_id], query_vector, top_k)
 
     except Exception as e:
         logger.exception(f"[FAILED] Retrieval for doc_id={doc_id}, query='{query}': {e}")
@@ -230,13 +198,13 @@ async def _rerank(query: str, chunks: List[dict], top_n: int) -> List[dict]:
 
 
 async def get_workspace_context_chunks(
-    doc_ids: List[str], query: str, max_total: int = 20
+    db: AsyncSession, doc_ids: List[str], query: str, max_total: int = 20
 ) -> List[dict[str, Any]]:
     """
     Three-phase retrieval for workspace mode.
 
-    Phase 1 — ANN candidate pool: fetch min(4 * n_docs, 80) chunks via Qdrant
-    so every document gets a realistic chance to surface relevant content.
+    Phase 1 — Candidate pool: fetch min(4 * n_docs, 80) chunks, taking each
+    document's best chunk first and then the closest chunks overall.
 
     Phase 2 — Cross-encoder re-ranking (when RERANKING_ENABLED): the Jina
     reranker re-scores all candidates by reading query + chunk together,
@@ -254,26 +222,7 @@ async def get_workspace_context_chunks(
         query_vector = query_embeddings[0]
 
         candidate_k = min(4 * len(doc_ids), 80)
-        results = await qdrant_client.search(
-            collection_name=COLLECTION_NAME,
-            query_vector=query_vector,
-            query_filter=Filter(
-                must=[FieldCondition(key="source", match=MatchAny(any=doc_ids))]
-            ),
-            limit=candidate_k,
-        )
-
-        candidates: list[dict] = [
-            {
-                "text": hit.payload["text"],
-                "score": getattr(hit, "score", 0.0) or 0.0,
-                "doc_id": hit.payload.get("source"),
-                "chunk": hit.payload.get("chunk"),
-                "page": hit.payload.get("page"),
-            }
-            for hit in results
-            if hit.payload and "text" in hit.payload
-        ]
+        candidates = await search_chunks(db, doc_ids, query_vector, candidate_k)
 
         if not candidates:
             return []
@@ -292,7 +241,7 @@ async def get_workspace_context_chunks(
         # Phase 3 — diversity enforcement using whichever scores are available
         score_threshold = settings.RERANKER_MIN_SCORE if using_reranker else MIN_CONTEXT_SCORE
 
-        # candidates is already sorted by score (Qdrant ANN or reranker both return sorted)
+        # candidates is already sorted by score (search_chunks and the reranker both return sorted)
         by_doc: dict[str, list] = {}
         for c in candidates:
             by_doc.setdefault(c["doc_id"], []).append(c)

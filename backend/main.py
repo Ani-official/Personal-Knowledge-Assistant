@@ -9,14 +9,12 @@ from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
 
 
-from qdrant_client.models import VectorParams, Distance
-
 from app.api import upload, chat, status, auth, documents, user_api_key, feedback, conversations
 from app.core.config import settings
 from app.core.errors import install_error_handling
 from app.core.rate_limit import limiter
-from app.db.session import get_db
-from app.services.vector_store import qdrant_client, COLLECTION_NAME, VECTOR_SIZE
+from app.db.session import AsyncSessionLocal, get_db
+from app.services.vector_store import check_vector_store
 
 load_dotenv()
 
@@ -29,29 +27,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure Qdrant collection exists at startup
-    existing = await qdrant_client.get_collections()
-    existing_names = [c.name for c in existing.collections]
-    if COLLECTION_NAME not in existing_names:
-        await qdrant_client.create_collection(
-            collection_name=COLLECTION_NAME,
-            vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
-        )
-        logger.info(f"Created Qdrant collection '{COLLECTION_NAME}'")
-    else:
-        logger.info(f"Qdrant collection '{COLLECTION_NAME}' already exists")
-
-    # Ensure payload index on 'source' field exists (required for filtered search)
-    try:
-        await qdrant_client.create_payload_index(
-            collection_name=COLLECTION_NAME,
-            field_name="source",
-            field_schema="keyword",
-        )
-        logger.info("Payload index on 'source' ensured")
-    except Exception as e:
-        # Index may already exist — not an error
-        logger.info(f"Payload index on 'source' already exists or skipped: {e}")
+    # Refuse to start against an unmigrated database, so a deploy made before
+    # the migration fails visibly instead of serving broken search.
+    async with AsyncSessionLocal() as session:
+        await check_vector_store(session)
 
     yield
 

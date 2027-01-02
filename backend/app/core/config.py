@@ -17,17 +17,14 @@ class Settings(BaseSettings):
     FRONTEND_URL: str
     FRONTEND_DASHBOARD_URL: str
 
-    # Qdrant Cloud vector database
-    QDRANT_URL: str
-    QDRANT_API_KEY: str
-
     # Embedding provider — works with any OpenAI-compatible API
     # Defaults: Jina AI (free 1M tokens/month, no credit card — jina.ai)
     # For OpenAI: set EMBEDDING_BASE_URL=https://api.openai.com/v1, EMBEDDING_MODEL=text-embedding-3-small, VECTOR_SIZE=1536
     EMBEDDING_API_KEY: str
     EMBEDDING_BASE_URL: str = "https://api.jina.ai/v1"
     EMBEDDING_MODEL: str = "jina-embeddings-v3"
-    VECTOR_SIZE: int = 1024  # jina-embeddings-v3 default; use 1536 for OpenAI text-embedding-3-small
+    VECTOR_SIZE: int = 1024  # jina-embeddings-v3 default; use 1536 for OpenAI text-embedding-3-small.
+    # The database column is created at this size, so set it before migrating.
 
     # Reranker — reuses EMBEDDING_API_KEY and EMBEDDING_BASE_URL (Jina provides both)
     # Set RERANKING_ENABLED=false to disable if using a non-Jina embedding provider
@@ -49,6 +46,8 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = ".env"
+        # Ignore leftover variables, such as QDRANT_* from older setups.
+        extra = "ignore"
 
 
 settings = Settings()

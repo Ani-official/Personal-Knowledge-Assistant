@@ -9,7 +9,7 @@ Live site: https://evidentiaai.vercel.app
 ## Features
 - **User Authentication**: Email/password & Google OAuth login
 - **File Upload**: Upload PDF, text, Markdown and HTML files, up to 10 MB each. Scanned PDFs without text are not supported
-- **Document Parsing & Embedding**: Text is extracted page by page, split into chunks, embedded with Jina AI (or any OpenAI-compatible provider) and stored in Qdrant
+- **Document Parsing & Embedding**: Text is extracted page by page, split into chunks, embedded with Jina AI (or any OpenAI-compatible provider) and stored in PostgreSQL with pgvector
 - **Chat with Your Notes**: RAG-powered chat over one document or all of them, with answers streamed from OpenRouter
 - **Cited Evidence**: Each answer comes with the passages used; open one to read its page
 - **Says When It Doesn't Know**: If no passage is relevant enough, the app says so instead of guessing
@@ -22,7 +22,7 @@ Live site: https://evidentiaai.vercel.app
 
 ## Tech Stack
 - **Backend**: FastAPI, SQLAlchemy, Alembic, httpx
-- **Search**: Qdrant (vectors), Jina AI (embeddings and re-ranking)
+- **Search**: pgvector (vectors), Jina AI (embeddings and re-ranking)
 - **Database**: PostgreSQL (via asyncpg)
 - **Frontend**: Next.js (App Router), React, TypeScript, TailwindCSS, Radix UI
 - **Other**: Google OAuth, JWT, python-dotenv, encryption (cryptography/fernet)
@@ -42,8 +42,7 @@ frontend/    # Next.js frontend app
 ### Prerequisites
 - Python 3.12+
 - Node.js (v18+ recommended)
-- PostgreSQL for backend DB
-- A Qdrant instance or Qdrant Cloud cluster
+- PostgreSQL with the [pgvector](https://github.com/pgvector/pgvector) extension, 0.7 or newer (Neon includes it)
 - API keys for Jina AI (embeddings) and OpenRouter (language models)
 
 ### Backend Setup
@@ -87,8 +86,6 @@ FERNET_SECRET=your_fernet_secret_for_encryption
 DATABASE_URL=postgresql+asyncpg://user:password@localhost/dbname
 FRONTEND_URL=http://localhost:3000
 FRONTEND_DASHBOARD_URL=http://localhost:3000/dashboard
-QDRANT_URL=your_qdrant_url
-QDRANT_API_KEY=your_qdrant_key
 EMBEDDING_API_KEY=your_jina_key
 ```
 Optional settings and their defaults are in `backend/.env.example` and `backend/app/core/config.py`. The frontend reads the API address from `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`).
@@ -145,6 +142,9 @@ cd backend
 pip install -r requirements-dev.txt
 pytest
 
+# Also run the vector search tests, against a Postgres with pgvector
+TEST_PGVECTOR_URL=postgresql+asyncpg://user:password@localhost/testdb pytest
+
 # Frontend
 cd frontend
 npm test
@@ -154,8 +154,8 @@ npm test
 
 ## How it Works
 1. An uploaded file is read page by page (or in sections, for files without pages) and split into overlapping chunks. Each chunk keeps its page number.
-2. The chunks are embedded in the background and stored in Qdrant. Page text is stored in PostgreSQL; the original file is not kept.
-3. A question is embedded and the closest chunks are fetched from Qdrant. When searching all documents, they are re-ranked and every relevant document gets a place.
+2. The chunks are embedded in the background and stored in PostgreSQL along with the page text. The original file is not kept.
+3. A question is embedded and the closest chunks are fetched with pgvector. When searching all documents, each document's best chunk is always a candidate (up to 80 documents), and the candidates are re-ranked and every relevant document gets a place.
 4. If the best match scores too low, the app says it couldn't find the answer and does not call the model.
 5. Otherwise the chunks are sent to the model, and the answer streams back with its sources.
 

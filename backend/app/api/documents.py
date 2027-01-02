@@ -5,8 +5,6 @@ from app.db.session import get_db
 from app.core.security import get_current_user
 from app.models.document import Document
 from app.models.document_page import DocumentPage
-from app.services.vector_store import qdrant_client, COLLECTION_NAME
-from qdrant_client.models import Filter, FieldCondition, MatchValue
 
 router = APIRouter()
 
@@ -45,21 +43,9 @@ async def delete_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    # Its pages and chunks are removed with it (ON DELETE CASCADE).
     await db.delete(doc)
     await db.commit()
-
-    # Delete all vectors for this document from Qdrant
-    try:
-        await qdrant_client.delete(
-            collection_name=COLLECTION_NAME,
-            points_selector=Filter(
-                must=[FieldCondition(key="source", match=MatchValue(value=doc_id))]
-            ),
-        )
-    except Exception:
-        # Log but don't fail the request — Postgres record is already deleted
-        import logging
-        logging.getLogger(__name__).warning(f"Failed to delete Qdrant vectors for doc_id={doc_id}")
 
     return {"message": "Document deleted"}
 
