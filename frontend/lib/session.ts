@@ -9,6 +9,7 @@
  * So: 7 days without opening the app, or 30 days after signing in, means
  * signing in again.
  */
+import { LINKED_API_KEY_FLAG, LOCAL_API_KEY } from "@/lib/api-key"
 import { ApiError, ERROR_CODES, parseApiError, toApiError } from "@/lib/api-errors"
 
 export const TOKEN_KEY = "token"
@@ -31,7 +32,9 @@ export type TokenClaims = {
   auth_time?: number
 }
 
-const SESSION_SCOPED_KEYS = ["activeDocId", "activeConversationId"]
+// The API key is included so that the next person to sign in on this browser
+// can't end up using it.
+const SESSION_SCOPED_KEYS = ["activeDocId", "activeConversationId", LOCAL_API_KEY, LINKED_API_KEY_FLAG]
 
 export function apiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"

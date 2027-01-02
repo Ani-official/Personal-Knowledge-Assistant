@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
 import { apiFetch, apiJson } from "@/lib/api"
 import { reportError, showErrorDialog } from "@/lib/error-dialog"
+import { forgetApiKey, getLocalApiKey, LINKED_API_KEY_FLAG, markApiKeyLinked, saveLocalApiKey } from "@/lib/api-key"
 import { getToken } from "@/lib/session"
 
 const API_KEY_REQUIRED = {
@@ -22,29 +23,32 @@ export type KeyStatus = "none" | "local" | "linked"
  * Where the user's key currently lives. Shared with the sidebar footer so its
  * badge and this panel never disagree.
  */
-export async function readApiKeyStatus(apiBase: string): Promise<KeyStatus> {
+export async function readApiKeyStatus(): Promise<KeyStatus> {
   if (getToken()) {
     try {
       const data = await apiJson<{ has_key?: boolean }>("/api-key/status")
-      if (data.has_key) return "linked"
+      // Keep the browser's note in step with the account: the key may have
+      // been linked or removed on another device.
+      if (data.has_key) {
+        localStorage.setItem(LINKED_API_KEY_FLAG, "true")
+        return "linked"
+      }
+      localStorage.removeItem(LINKED_API_KEY_FLAG)
     } catch (err) {
       // Best effort: fall back to the browser-stored key. Session-ending
       // errors have already been routed to the session-expired screen.
       console.error("Failed to check key status:", err)
     }
   }
-  return localStorage.getItem("user-api-key") ? "local" : "none"
+  return getLocalApiKey() ? "local" : "none"
 }
 
 export function APIKeyManager({
-  apiBase,
   onStatusChange,
 }: {
-  apiBase: string
   onStatusChange?: (status: KeyStatus) => void
 }) {
   const [apiKey, setApiKey] = useState("")
-  const [linked, setLinked] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [loading, setLoading] = useState(false)
   const [keyStatus, setKeyStatusState] = useState<KeyStatus>("none")
@@ -59,13 +63,8 @@ export function APIKeyManager({
   }, [])
 
   const checkKeyStatus = async () => {
-    const status = await readApiKeyStatus(apiBase)
-    if (status === "linked") {
-      setLinked(true)
-      localStorage.setItem("knowai-key-linked", "true")
-    } else if (status === "local") {
-      setApiKey(localStorage.getItem("user-api-key") ?? "")
-    }
+    const status = await readApiKeyStatus()
+    if (status === "local") setApiKey(getLocalApiKey() ?? "")
     setKeyStatus(status)
   }
 
@@ -75,7 +74,7 @@ export function APIKeyManager({
       return
     }
 
-    if (!apiKey.startsWith("sk-")) {
+    if (!apiKey.trim().startsWith("sk-")) {
       showErrorDialog({
         title: "Invalid API key",
         message: "OpenRouter API keys start with “sk-”. Check the key and try again.",
@@ -84,7 +83,7 @@ export function APIKeyManager({
       return
     }
 
-    localStorage.setItem("user-api-key", apiKey)
+    saveLocalApiKey(apiKey.trim())
     setKeyStatus("local")
     toast.success("API key saved to browser storage")
   }
@@ -100,11 +99,11 @@ export function APIKeyManager({
       await apiFetch("/api-key/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ api_key: apiKey }),
+        body: JSON.stringify({ api_key: apiKey.trim() }),
       })
       toast.success("API key linked successfully")
-      setLinked(true)
-      localStorage.setItem("knowai-key-linked", "true")
+      markApiKeyLinked()
+      setApiKey("")
       setKeyStatus("linked")
     } catch (err) {
       reportError(err, { title: "Couldn't link API key", message: "Your API key couldn't be linked. Please try again." })
@@ -114,13 +113,20 @@ export function APIKeyManager({
   }
 
 
-  const handleRemoveKey = () => {
-    localStorage.removeItem("user-api-key")
-    localStorage.removeItem("knowai-key-linked")
-    setApiKey("")
-    setKeyStatus("none")
-    setLinked(false)
-    toast.success("API key removed")
+  const handleRemoveKey = async () => {
+    setLoading(true)
+    try {
+      // Only say it's gone once the account's copy really is.
+      if (keyStatus === "linked") await apiFetch("/api-key/", { method: "DELETE" })
+      forgetApiKey()
+      setApiKey("")
+      setKeyStatus("none")
+      toast.success("API key removed")
+    } catch (err) {
+      reportError(err, { title: "Couldn't remove API key", message: "Your API key is still linked to your account. Please try again." })
+    } finally {
+      setLoading(false)
+    }
   }
 
   const getStatusBadge = () => {
@@ -166,8 +172,8 @@ export function APIKeyManager({
             <Check className="w-3 h-3 text-primary flex-shrink-0" />
             <span className="text-foreground font-medium">Securely linked to account</span>
           </div>
-          <Button variant="outline" size="sm" onClick={handleRemoveKey} className="w-full h-7 text-xs bg-transparent">
-            Remove Key
+          <Button variant="outline" size="sm" onClick={handleRemoveKey} disabled={loading} className="w-full h-7 text-xs bg-transparent">
+            {loading ? "Removing..." : "Remove Key"}
           </Button>
         </div>
       ) : (
@@ -227,9 +233,14 @@ export function APIKeyManager({
               {loading ? "Linking..." : "Link Account"}
             </Button>
           </div>
+          {keyStatus === "local" && (
+            <Button variant="outline" size="sm" onClick={handleRemoveKey} disabled={loading} className="w-full h-7 text-xs bg-transparent">
+              Remove Key
+            </Button>
+          )}
           <div className="p-3 text-xs text-muted-foreground bg-muted/60 rounded-md space-y-1">
             <p>
-              <strong>Save Locally:</strong> Stored in your browser only
+              <strong>Save Locally:</strong> Kept in this browser and sent with each question. Removed when you sign out.
             </p>
             <p>
               <strong>Link to Account:</strong> Encrypted and stored securely on our servers

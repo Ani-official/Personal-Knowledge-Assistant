@@ -17,6 +17,7 @@ import {
   Search,
   Upload,
 } from "lucide-react"
+import { onApiKeyChange } from "@/lib/api-key"
 import { cn } from "@/lib/utils"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
@@ -106,21 +107,24 @@ export default function DashboardSidebar({
   const [keyStatus, setKeyStatus] = useState<KeyStatus>("none")
   const [query, setQuery] = useState("")
 
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
-
   useEffect(() => {
     if (forceApiKeyOpen) setSettingsOpen(true)
   }, [forceApiKeyOpen])
 
   useEffect(() => {
     let cancelled = false
-    void readApiKeyStatus(apiBase).then((status) => {
-      if (!cancelled) setKeyStatus(status)
-    })
+    const refresh = () =>
+      void readApiKeyStatus().then((status) => {
+        if (!cancelled) setKeyStatus(status)
+      })
+    refresh()
+    // The key can also be changed from the account menu's dialog.
+    const unsubscribe = onApiKeyChange(refresh)
     return () => {
       cancelled = true
+      unsubscribe()
     }
-  }, [apiBase])
+  }, [])
 
   const needle = query.trim().toLowerCase()
 
@@ -517,7 +521,7 @@ export default function DashboardSidebar({
         </button>
         {settingsOpen && (
           <div className="max-h-[50vh] overflow-y-auto px-3 pb-3">
-            <APIKeyManager apiBase={apiBase} onStatusChange={setKeyStatus} />
+            <APIKeyManager onStatusChange={setKeyStatus} />
           </div>
         )}
       </div>

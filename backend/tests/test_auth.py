@@ -319,6 +319,7 @@ class TestTokenValidation:
             ("get", "/documents/"),
             ("get", "/conversations/"),
             ("get", "/api-key/status"),
+            ("delete", "/api-key/"),
             ("get", "/status/some-doc"),
             ("delete", "/documents/some-doc"),
         ],

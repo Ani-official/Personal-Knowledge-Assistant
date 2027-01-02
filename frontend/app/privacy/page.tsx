@@ -18,7 +18,7 @@ const sections: LegalSection[] = [
         <li><strong>Your account:</strong> your email address and, if you use one, a hashed password. We never store the password itself.</li>
         <li><strong>Your documents:</strong> the file name, the text extracted from each page, and a search index of that text. The original file is deleted once its text has been extracted.</li>
         <li><strong>Your chats:</strong> your questions, the answers, and the passages shown as evidence.</li>
-        <li><strong>Your OpenRouter key,</strong> if you link one to your account. It is stored encrypted.</li>
+        <li><strong>Your OpenRouter key,</strong> if you link one to your account. It is stored encrypted, and deleted when you remove it. A key you save only in your browser is sent with each question but not stored by us.</li>
         <li><strong>Feedback you send,</strong> with your name and email if you choose to give them.</li>
       </ul>
     ),
