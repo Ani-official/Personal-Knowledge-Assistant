@@ -10,10 +10,12 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
-      <HeroSection />
-      <FeaturesSection />
-      <WhoIsItForSection />
-      <FaqSection />
+      <main>
+        <HeroSection />
+        <FeaturesSection />
+        <WhoIsItForSection />
+        <FaqSection />
+      </main>
       <Footer />
       <FeedbackWidget />
     </div>
