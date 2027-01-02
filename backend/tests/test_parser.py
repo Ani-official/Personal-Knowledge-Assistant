@@ -1,16 +1,20 @@
-from app.utils.parser import SYMBOL_BULLETS, parse_pdf_pages
+from app.utils.parser import parse_pdf_pages
 
 
-def write_pdf(path, content: str) -> str:
-    """A one-page PDF with the given content stream, using Helvetica as /F1."""
+def write_pdf(path, *contents: str) -> str:
+    """A PDF with one page per content stream, using Helvetica as /F1."""
+    page_ids = [4 + 2 * i for i in range(len(contents))]
     objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R"
-        " /Resources << /Font << /F1 5 0 R >> >> >>",
-        f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+        f"<< /Type /Pages /Kids [{' '.join(f'{i} 0 R' for i in page_ids)}] /Count {len(contents)} >>",
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
+    for page_id, content in zip(page_ids, contents):
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents {page_id + 1} 0 R"
+            " /Resources << /Font << /F1 3 0 R >> >> >>"
+        )
+        objects.append(f"<< /Length {len(content)} >>\nstream\n{content}\nendstream")
     data = "%PDF-1.4\n"
     offsets = []
     for number, body in enumerate(objects, start=1):
@@ -43,7 +47,21 @@ def test_genuinely_repeated_text_is_kept(tmp_path):
     assert parse_pdf_pages(write_pdf(tmp_path / "a.pdf", content)) == ["illill 1111\nillill 1111"]
 
 
-def test_symbol_font_bullets_become_readable():
-    assert SYMBOL_BULLETS.sub(r"\1•", "\uf0d8 CREATE\n  \uf0a7 DROP\na \uf0d8 b") == (
-        "• CREATE\n  • DROP\na \uf0d8 b"
-    )
+def test_running_header_and_page_numbers_are_removed(tmp_path):
+    contents = [
+        draw("Acme Ltd", 50, 770)
+        + draw(f"Question {n}", 250, 770)
+        + draw(f"Body {n}", 50, 400)
+        + draw(f"Page {n} of 4", 250, 20)
+        for n in range(1, 5)
+    ]
+    pages = parse_pdf_pages(write_pdf(tmp_path / "a.pdf", *contents))
+    words = [page.split("\n\n") for page in pages]
+    assert sorted(words[0]) == ["Acme Ltd", "Body 1", "Question 1"]
+    assert sorted(words[1]) == ["Body 2", "Question 2"]
+    assert sorted(words[3]) == ["Body 4", "Question 4"]
+
+
+def test_hyphenated_word_is_rejoined_in_a_pdf(tmp_path):
+    content = draw("useful infor-", 50, 700) + draw("mation here", 50, 678)
+    assert parse_pdf_pages(write_pdf(tmp_path / "a.pdf", content)) == ["useful information here"]

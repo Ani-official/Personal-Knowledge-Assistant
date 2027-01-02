@@ -1,13 +1,19 @@
 import logging
-import re
 from collections import defaultdict
 from html.parser import HTMLParser
 from typing import Iterator
 
 from pdfminer.converter import PDFPageAggregator
-from pdfminer.layout import LAParams, LTChar, LTPage, LTTextContainer
+from pdfminer.layout import LAParams, LTChar, LTPage, LTTextBox
 from pdfminer.pdfinterp import PDFPageInterpreter, PDFResourceManager
 from pdfminer.pdfpage import PDFPage
+
+from app.utils.pdf_cleanup import (
+    Line,
+    clean_characters,
+    drop_repeated_margins,
+    join_hyphenated_words,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -15,11 +21,6 @@ logger = logging.getLogger(__name__)
 # page through them the same way it pages through a PDF. Kept generous so a
 # section is a meaningful unit of reading, not a scroll of fragments.
 SECTION_SIZE = 2500
-
-# Bullets from Word and PowerPoint's symbol fonts, which extract as private-use
-# characters that no normal font can display.
-SYMBOL_BULLETS = re.compile(r"^([ \t]*)[\uf0b7\uf0a7\uf0d8\uf0fc\uf076]", re.MULTILINE)
-
 
 def _drop_overprinted_chars(page: LTPage) -> None:
     """
@@ -67,24 +68,41 @@ def _extract_pages(file_path: str) -> Iterator[LTPage]:
             yield device.get_result()
 
 
+def _page_blocks(page: LTPage) -> list[list[Line]]:
+    """The page's text blocks, each a list of its non-blank lines."""
+    blocks = []
+    for box in page:
+        if isinstance(box, LTTextBox):
+            lines = [
+                Line(
+                    text=line.get_text().rstrip("\n"),
+                    position=((line.y0 + line.y1) / 2 - page.y0) / (page.height or 1),
+                )
+                for line in box
+                if line.get_text().strip()
+            ]
+            if lines:
+                blocks.append(lines)
+    return blocks
+
+
 def parse_pdf_pages(file_path: str) -> list[str]:
     """
     Extract the PDF one page at a time, preserving page boundaries so chunks
     can be attributed to a page and the reader can show the page they came from.
     """
     try:
-        pages: list[str] = []
-        for layout in _extract_pages(file_path):
-            # Separate text blocks by a blank line, as pdfminer's own
-            # extract_text does — without it every block runs together and the
-            # reader pane becomes a wall of text.
-            parts = [
-                element.get_text().rstrip("\n")
-                for element in layout
-                if isinstance(element, LTTextContainer)
-            ]
-            text = "\n\n".join(part for part in parts if part.strip())
-            pages.append(SYMBOL_BULLETS.sub(r"\1•", text))
+        layouts = [_page_blocks(page) for page in _extract_pages(file_path)]
+        # Separate text blocks by a blank line, as pdfminer's own extract_text
+        # does — without it every block runs together and the reader pane
+        # becomes a wall of text.
+        pages = [
+            clean_characters(
+                "\n\n".join("\n".join(line.text for line in block) for block in blocks)
+            )
+            for blocks in drop_repeated_margins(layouts)
+        ]
+        pages = join_hyphenated_words(pages)
 
         if not any(page.strip() for page in pages):
             logger.warning(
