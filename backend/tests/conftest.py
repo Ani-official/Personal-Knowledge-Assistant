@@ -2,7 +2,7 @@
 Test harness: the real FastAPI app, wired to an in-memory SQLite database.
 
 Environment values are forced (not defaulted) before the app is imported so a
-test run can never reach the real Postgres, Qdrant or Google endpoints.
+test run can never reach the real Postgres or Google endpoints.
 """
 import os
 
@@ -18,8 +18,6 @@ os.environ.update(
         "DATABASE_URL": "postgresql+asyncpg://test:test@127.0.0.1:1/unused",
         "FRONTEND_URL": "http://frontend.test",
         "FRONTEND_DASHBOARD_URL": "http://frontend.test/dashboard",
-        "QDRANT_URL": "https://127.0.0.1:1",
-        "QDRANT_API_KEY": "test",
         "EMBEDDING_API_KEY": "test",
     }
 )
