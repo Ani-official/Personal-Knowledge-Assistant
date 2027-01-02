@@ -8,6 +8,11 @@ import { dismissErrorDialog } from "@/lib/error-dialog"
 // jsdom has no layout, so element scrolling isn't implemented.
 Element.prototype.scrollTo ??= function () {}
 Element.prototype.scrollIntoView ??= function () {}
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 beforeEach(() => {
   localStorage.clear()

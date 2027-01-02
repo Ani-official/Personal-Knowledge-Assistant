@@ -45,7 +45,7 @@ export default function MobileSidebarDrawer({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8">
+        <Button variant="ghost" size="icon" className="pointer-coarse:size-11">
           <Menu className="w-5 h-5" />
           <span className="sr-only">Open menu</span>
         </Button>

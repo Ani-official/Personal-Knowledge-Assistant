@@ -7,10 +7,11 @@ import DashboardSidebar from "@/components/dashboard/sidebar"
 import type { ConversationSummary, DocumentItem, Source } from "@/components/dashboard/types"
 import DocumentReader, { type ReaderTarget } from "@/components/dashboard/document-reader"
 import { useAuth } from "@/lib/useAuth"
-import { Bot, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import UploadFAB from "@/components/ui/upload-fab"
 import { Button } from "@/components/ui/button"
+import { BrandMark } from "@/components/dashboard/brand-mark"
 import OnboardingTour from "@/components/dashboard/onboarding-tour"
 import { apiFetch, apiJson } from "@/lib/api"
 import { reportError } from "@/lib/error-dialog"
@@ -221,7 +222,7 @@ export default function Dashboard() {
   const activeConversation = conversations.find((conversation) => conversation.id === activeConversationId) ?? null
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-dvh bg-background">
       <OnboardingTour
         key={tourKey}
         triggerKey={tourKey}
@@ -286,23 +287,21 @@ export default function Dashboard() {
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {!docId && !activeConversationId && documents.length === 0 && !documentsLoading ? (
             <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-              <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
-                <Bot className="h-8 w-8 text-primary" />
-              </div>
-              <h2 className="mb-2 text-2xl font-bold">Welcome to EvidentiaAI</h2>
+              <BrandMark className="mb-6 size-14" />
+              <h2 className="mb-3 font-display text-3xl font-semibold tracking-tight">Welcome to EvidentiaAI</h2>
               <p className="mb-8 max-w-sm text-muted-foreground leading-relaxed">
-                Upload a document to start chatting. Ask questions in plain English and get grounded answers instantly.
+                Upload a document, ask about it in plain English, and see the passages behind the answer.
               </p>
               <UploadFAB
                 onUpload={handleUpload}
                 trigger={
-                  <Button size="lg" className="h-11 gap-2 px-7 shadow-lg shadow-primary/20">
+                  <Button size="lg" className="h-11 gap-2 px-7">
                     <Plus className="h-4 w-4" />
                     Upload your first document
                   </Button>
                 }
               />
-              <p className="mt-4 text-xs text-muted-foreground/60">PDF, TXT, MD, HTML · Max 10 MB</p>
+              <p className="mt-4 text-xs text-muted-foreground">PDF, TXT, MD, HTML · Max 10 MB</p>
             </div>
           ) : (
             <div className="flex min-h-0 flex-1">

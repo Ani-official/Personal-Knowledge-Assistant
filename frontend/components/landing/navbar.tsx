@@ -1,15 +1,30 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Menu, MoonStar } from "lucide-react"
+import { useTheme } from "next-themes"
 
 import AuthDialog from "@/components/ui/auth-dialog"
 import { BRAND_NAME, BrandMark, BrandWordmark } from "@/components/dashboard/brand-mark"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/useAuth"
 
+const LINKS = [
+  { href: "/#features", label: "Features" },
+  { href: "/#audience", label: "Use cases" },
+  { href: "/#faq", label: "FAQ" },
+]
+
 export default function Navbar() {
+  const { resolvedTheme, setTheme } = useTheme()
   const { status } = useAuth()
 
   return (
@@ -19,27 +34,54 @@ export default function Navbar() {
           <BrandMark className="size-10 drop-shadow-md" />
           <div>
             <BrandWordmark className="block leading-none" />
-            <div className="mt-1 text-xs font-medium tracking-[0.2em] text-muted-foreground">GROUNDED Q&amp;A</div>
+            <div className="mt-1 hidden text-xs font-medium tracking-[0.2em] text-muted-foreground sm:block">GROUNDED Q&amp;A</div>
           </div>
         </Link>
 
         <nav className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">
-          <Link href="#features" className="transition-colors hover:text-foreground">Features</Link>
-          <Link href="#audience" className="transition-colors hover:text-foreground">Use cases</Link>
-          <Link href="#faq" className="transition-colors hover:text-foreground">FAQ</Link>
+          {LINKS.map(({ href, label }) => (
+            <Link key={href} href={href} className="py-2 transition-colors hover:text-foreground">
+              {label}
+            </Link>
+          ))}
         </nav>
 
         <div className="flex items-center gap-2">
-          <ThemeToggle />
+          <div className="hidden md:block">
+            <ThemeToggle />
+          </div>
           {status === "authenticated" ? (
-            <Link href="/dashboard">
-              <Button size="sm" variant="default" className="h-10 gap-1.5 rounded-full px-4">
+            <Button asChild size="sm" className="h-10 gap-1.5 rounded-full px-4">
+              <Link href="/dashboard">
                 Dashboard <ArrowRight className="size-3.5" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           ) : (
             <AuthDialog />
           )}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Open menu" className="size-11 md:hidden">
+                <Menu className="size-5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {LINKS.map(({ href, label }) => (
+                <DropdownMenuItem key={href} asChild className="min-h-11">
+                  <Link href={href}>{label}</Link>
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="min-h-11"
+                onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              >
+                <MoonStar />
+                Switch theme
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </header>

@@ -3,10 +3,11 @@
 import { apiJson } from "@/lib/api"
 import { toApiError } from "@/lib/api-errors"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react"
+import { ChevronLeft, ChevronRight, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { Skeleton } from "@/components/ui/skeleton"
+import { scrollBehavior } from "@/lib/utils"
 import type { DocumentPage } from "./types"
 
 export type ReaderTarget = {
@@ -118,7 +119,7 @@ function HighlightedPassage({
           {line.trim() ? (
             <mark
               ref={index === firstFilled ? firstLineRef : undefined}
-              className="rounded bg-primary/15 font-medium text-primary"
+              className="rounded-[3px] bg-evidence box-decoration-clone px-0.5 -mx-0.5 py-0.5 text-evidence-foreground"
             >
               {line}
             </mark>
@@ -179,7 +180,7 @@ export default function DocumentReader({
   // Bring the cited passage into view once it has rendered.
   useEffect(() => {
     if (!segments || !markRef.current) return
-    markRef.current.scrollIntoView({ block: "center", behavior: "smooth" })
+    markRef.current.scrollIntoView({ block: "center", behavior: scrollBehavior() })
   }, [segments])
 
   useEffect(() => {
@@ -192,8 +193,8 @@ export default function DocumentReader({
   const atLast = page && target.page !== null ? target.page >= page.page_count : true
 
   return (
-    <div className="flex h-full min-w-0 flex-col border-l border-border/60 bg-card/30">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4">
+    <div className="flex h-full min-w-0 flex-col border-l border-border/60 bg-muted/40">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background px-4">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="shrink-0 text-sm font-semibold">{passageOnly ? "Evidence" : "Extracted text"}</span>
           {passageOnly && <span className="truncate text-xs text-muted-foreground">{target.filename}</span>}
@@ -213,9 +214,9 @@ export default function DocumentReader({
                 disabled={atFirst || loading}
                 onClick={() => target.page !== null && onNavigate(target.page - 1)}
                 title={`Previous ${label}`}
-                className="size-7 rounded-md border-border/70"
+                className="size-8 rounded-md pointer-coarse:size-11"
               >
-                <ChevronLeft className="size-3.5" />
+                <ChevronLeft className="size-4" />
                 <span className="sr-only">Previous {label}</span>
               </Button>
               <Button
@@ -224,9 +225,9 @@ export default function DocumentReader({
                 disabled={atLast || loading}
                 onClick={() => target.page !== null && onNavigate(target.page + 1)}
                 title={`Next ${label}`}
-                className="size-7 rounded-md border-border/70"
+                className="size-8 rounded-md pointer-coarse:size-11"
               >
-                <ChevronRight className="size-3.5" />
+                <ChevronRight className="size-4" />
                 <span className="sr-only">Next {label}</span>
               </Button>
             </>
@@ -236,44 +237,56 @@ export default function DocumentReader({
             size="icon"
             onClick={onClose}
             title="Close reader"
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+            className="size-8 rounded-md text-muted-foreground hover:text-foreground pointer-coarse:size-11"
           >
-            <X className="size-3.5" />
+            <X className="size-4" />
             <span className="sr-only">Close reader</span>
           </Button>
         </div>
       </div>
 
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-5 scrollbar-thin">
-        {passageOnly ? (
-          <blockquote className="rounded-xl border-l-2 border-primary bg-primary/5 px-4 py-3 text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
-            {target.highlight?.trim() || "This passage has no stored text."}
-          </blockquote>
-        ) : loading ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            Loading {label} {target.page}…
-          </div>
-        ) : error ? (
-          <p className="rounded-xl border border-dashed border-border/70 px-4 py-6 text-sm text-muted-foreground">
-            {error}
-          </p>
-        ) : page ? (
-          <p className="text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
-            {segments ? (
-              <>
-                {segments.before}
-                <HighlightedPassage text={segments.match} firstLineRef={markRef} />
-                {segments.after}
-              </>
-            ) : (
-              page.text
-            )}
-          </p>
-        ) : null}
+      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto p-3 scrollbar-thin sm:p-5">
+        {/* One sheet of paper on a desk: the extracted text, set to be read. */}
+        <article className="mx-auto max-w-[72ch] rounded-lg border border-border/60 bg-card px-5 py-6 shadow-sm sm:px-9 sm:py-9">
+          {passageOnly ? (
+            <blockquote className="whitespace-pre-wrap border-l-[3px] border-evidence-line pl-4 text-[15px] leading-7 text-foreground [overflow-wrap:anywhere]">
+              {target.highlight?.trim() || "This passage has no stored text."}
+            </blockquote>
+          ) : loading ? (
+            <div role="status">
+              <span className="sr-only">
+                Loading {label} {target.page}
+              </span>
+              <div aria-hidden className="space-y-3.5">
+                {["w-2/5", "w-full", "w-[94%]", "w-[97%]", "w-3/5", "w-full", "w-[91%]", "w-4/5"].map((width, index) => (
+                  <Skeleton key={index} className={`h-3.5 ${width}`} />
+                ))}
+              </div>
+            </div>
+          ) : error ? (
+            <p className="text-sm leading-6 text-muted-foreground">{error}</p>
+          ) : page ? (
+            <>
+              <p className="mb-5 truncate border-b border-border/60 pb-3 text-xs text-muted-foreground" title={page.filename}>
+                {page.filename}
+              </p>
+              <p className="whitespace-pre-wrap text-[15px] leading-7 text-foreground [overflow-wrap:anywhere]">
+                {segments ? (
+                  <>
+                    {segments.before}
+                    <HighlightedPassage text={segments.match} firstLineRef={markRef} />
+                    {segments.after}
+                  </>
+                ) : (
+                  page.text
+                )}
+              </p>
+            </>
+          ) : null}
+        </article>
       </div>
 
-      <p className={cn("shrink-0 border-t border-border/50 px-5 py-3 text-[11px] text-muted-foreground/70")}>
+      <p className="shrink-0 border-t border-border/60 bg-background px-5 py-3 text-xs leading-5 text-muted-foreground">
         {passageOnly
           ? "This document was indexed before page numbers were kept, so only the cited passage is shown. Re-upload it to read passages in context."
           : "Text extracted at indexing time — the original file isn’t stored, so no page image is available."}

@@ -5,6 +5,14 @@
 
 @import "tailwindcss";
 
+/* Shared motion curves. These replace Tailwind's defaults, so `ease-out` and
+   `ease-in-out` mean the same thing everywhere in the app. */
+@theme {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -26,6 +34,10 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-evidence: var(--evidence);
+  --color-evidence-foreground: var(--evidence-foreground);
+  --color-evidence-line: var(--evidence-line);
+  --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -59,12 +71,18 @@
   --secondary-foreground: oklch(0.3 0.02 228);
 
   --muted: oklch(0.955 0.004 90);
-  --muted-foreground: oklch(0.52 0.012 228);
+  --muted-foreground: oklch(0.49 0.014 228);
 
   --accent: oklch(0.93 0.018 205);
   --accent-foreground: oklch(0.31 0.07 222);
 
-  --destructive: oklch(0.58 0.24 27);
+  --destructive: oklch(0.55 0.22 27);
+
+  /* The highlighter from the logo. Reserved for cited evidence. */
+  --evidence: oklch(0.91 0.13 92);
+  --evidence-foreground: oklch(0.24 0.03 80);
+  --evidence-line: oklch(0.8 0.16 84);
+  --warning: oklch(0.53 0.13 50);
 
   --border: oklch(0.89 0.008 95);
   --input: oklch(0.95 0.006 90);
@@ -102,7 +120,12 @@
   --accent: oklch(0.28 0.03 210);
   --accent-foreground: oklch(0.91 0.015 100);
 
-  --destructive: oklch(0.68 0.2 22);
+  --destructive: oklch(0.7 0.19 22);
+
+  --evidence: oklch(0.83 0.16 84 / 26%);
+  --evidence-foreground: oklch(0.96 0.03 92);
+  --evidence-line: oklch(0.83 0.16 84);
+  --warning: oklch(0.79 0.12 62);
 
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 10%);
@@ -123,8 +146,15 @@
     @apply border-border outline-ring/50;
   }
 
-  html {
-    scroll-behavior: smooth;
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
 
   body {
@@ -144,26 +174,15 @@
 }
 
 @layer utilities {
-  .animate-fade-in {
-    animation: fadeIn 0.35s ease-out forwards;
-  }
-
+  /* `backwards`, not `forwards`: no transform is left behind afterwards. */
   .animate-fade-in-up {
-    opacity: 0;
-    animation: fadeInUp 0.5s ease-out forwards;
+    animation: fadeInUp 0.4s var(--ease-out) backwards;
   }
 
-  .stagger-1 { animation-delay: 0.1s; }
-  .stagger-2 { animation-delay: 0.2s; }
-  .stagger-3 { animation-delay: 0.3s; }
-  .stagger-4 { animation-delay: 0.4s; }
-
-  .typing-cursor::after {
-    content: "▿";
-    animation: blink 0.9s step-end infinite;
-    display: inline-block;
-    margin-left: 1px;
-  }
+  .stagger-1 { animation-delay: 50ms; }
+  .stagger-2 { animation-delay: 100ms; }
+  .stagger-3 { animation-delay: 150ms; }
+  .stagger-4 { animation-delay: 200ms; }
 
   .scrollbar-thin {
     scrollbar-width: thin;
@@ -217,50 +236,6 @@
     text-wrap: balance;
   }
 
-  .hero-sheen {
-    position: relative;
-    overflow: hidden;
-  }
-
-  .hero-sheen::after {
-    content: "";
-    position: absolute;
-    inset: -120% auto auto -40%;
-    width: 40%;
-    height: 320%;
-    transform: rotate(18deg);
-    background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.32), transparent);
-    animation: sheen 8s linear infinite;
-    pointer-events: none;
-  }
-
-  .dark .hero-sheen::after {
-    background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.1), transparent);
-  }
-
-  .hover-lift {
-    transition:
-      transform 260ms ease,
-      border-color 260ms ease,
-      box-shadow 260ms ease,
-      background-color 260ms ease;
-  }
-
-  .hover-lift:hover {
-    transform: translateY(-6px);
-    box-shadow:
-      0 12px 40px color-mix(in oklab, var(--foreground) 8%, transparent),
-      0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent) inset;
-  }
-
-  .float-slow {
-    animation: floatSlow 8s ease-in-out infinite;
-  }
-
-  .float-delay {
-    animation: floatSlow 10s ease-in-out infinite 1.2s;
-  }
-
   .markdown-message > :first-child {
     margin-top: 0;
   }
@@ -279,25 +254,28 @@
     border-bottom: 0;
   }
 
-  .typing-cursor::after {
-    content: "|";
-    margin-left: 2px;
-    color: color-mix(in oklab, var(--primary) 72%, white);
+  /* Sits at the end of the last block, right after the newest word. */
+  .typing-cursor > :is(p, h1, h2, h3):last-child::after,
+  .typing-cursor > :is(ul, ol):last-child > li:last-child::after {
+    content: "";
+    display: inline-block;
+    width: 2px;
+    height: 1em;
+    margin-left: 3px;
+    vertical-align: -0.15em;
+    border-radius: 1px;
+    background: var(--primary);
+    animation: blink 1s step-end infinite;
   }
 
   @keyframes fadeIn {
     from { opacity: 0; }
-    to { opacity: 1; }
   }
 
   @keyframes fadeInUp {
     from {
       opacity: 0;
-      transform: translateY(14px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
+      transform: translateY(10px);
     }
   }
 
@@ -305,15 +283,32 @@
     0%, 100% { opacity: 1; }
     50% { opacity: 0; }
   }
+}
 
-  @keyframes floatSlow {
-    0%, 100% { transform: translate3d(0, 0, 0); }
-    50% { transform: translate3d(0, -10px, 0); }
+/* ── Reduced motion ────────────────────────────────────────────────────────
+   Keep fades, which still show that something changed. Drop movement and stop
+   decorative loops. Left outside the layers so it beats the utilities. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up {
+    animation-name: fadeIn;
   }
 
-  @keyframes sheen {
-    0% { transform: translateX(0) rotate(18deg); }
-    100% { transform: translateX(240%) rotate(18deg); }
+  .typing-cursor > :is(p, h1, h2, h3):last-child::after,
+  .typing-cursor > :is(ul, ol):last-child > li:last-child::after,
+  .animate-pulse {
+    animation: none;
+  }
+
+  [data-slot="sheet-content"],
+  [data-slot="dialog-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"] {
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+    --tw-enter-scale: 1;
+    --tw-exit-translate-x: 0;
+    --tw-exit-translate-y: 0;
+    --tw-exit-scale: 1;
   }
 }
 

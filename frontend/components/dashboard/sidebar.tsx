@@ -13,11 +13,19 @@ import {
   MessagesSquare,
   Pencil,
   PanelLeft,
+  MoreHorizontal,
   Search,
   Upload,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import RenameDialog from "./rename-dialog"
 import { APIKeyManager, readApiKeyStatus, type KeyStatus } from "./api-key-manager"
 import UploadFAB from "@/components/ui/upload-fab"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -31,7 +39,7 @@ type PendingDelete =
 
 const KEY_BADGE: Record<KeyStatus, { label: string; className: string }> = {
   linked: { label: "Connected", className: "bg-primary/10 text-primary" },
-  local: { label: "Local", className: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
+  local: { label: "Local", className: "bg-warning/10 text-warning" },
   none: { label: "Not set", className: "bg-muted text-muted-foreground" },
 }
 
@@ -93,6 +101,7 @@ export default function DashboardSidebar({
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null)
+  const [renaming, setRenaming] = useState<ConversationSummary | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [keyStatus, setKeyStatus] = useState<KeyStatus>("none")
   const [query, setQuery] = useState("")
@@ -146,12 +155,6 @@ export default function DashboardSidebar({
 
     setConfirmOpen(false)
     setPendingDelete(null)
-  }
-
-  const promptRenameConversation = (conversation: ConversationSummary) => {
-    const nextTitle = window.prompt("Rename conversation", conversation.title)?.trim()
-    if (!nextTitle || nextTitle === conversation.title) return
-    onRenameConversation(conversation.id, nextTitle)
   }
 
   const confirmDialog = (
@@ -213,11 +216,11 @@ export default function DashboardSidebar({
             variant="ghost"
             size="icon"
             onClick={onToggleCollapse}
-            title="Search chats"
+            title="Search chats and documents"
             className="size-9 rounded-xl text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
           >
             <Search className="size-4" />
-            <span className="sr-only">Search chats</span>
+            <span className="sr-only">Search chats and documents</span>
           </Button>
 
           <Button
@@ -229,7 +232,7 @@ export default function DashboardSidebar({
           >
             <FileText className="size-4" />
             {processingCount > 0 && (
-              <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-amber-500" />
+              <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-warning" />
             )}
             <span className="sr-only">Documents</span>
           </Button>
@@ -268,7 +271,7 @@ export default function DashboardSidebar({
             size="icon"
             onClick={onToggleCollapse}
             title="Collapse sidebar"
-            className="size-8 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
+            className="rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
           >
             <PanelLeft className="size-4" />
             <span className="sr-only">Collapse sidebar</span>
@@ -281,7 +284,7 @@ export default function DashboardSidebar({
           <UploadFAB
             onUpload={onUpload}
             trigger={
-              <Button id="tour-upload" className="h-9 flex-1 text-[13px] font-semibold shadow-sm shadow-primary/20">
+              <Button id="tour-upload" className="flex-1 pointer-coarse:h-11">
                 Upload document
               </Button>
             }
@@ -291,7 +294,7 @@ export default function DashboardSidebar({
             size="icon"
             onClick={onStartNewChat}
             title="New chat"
-            className="size-9 shrink-0 rounded-lg border-border/70 bg-background/60 text-muted-foreground hover:text-foreground"
+            className="shrink-0 rounded-lg text-muted-foreground hover:text-foreground pointer-coarse:size-11"
           >
             <Plus className="size-4" />
             <span className="sr-only">New chat</span>
@@ -299,12 +302,13 @@ export default function DashboardSidebar({
         </div>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/60" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search chats"
-            className="h-9 rounded-lg border-border/70 bg-background/60 pl-8 text-[13px]"
+            placeholder="Search chats and documents"
+            aria-label="Search chats and documents"
+            className="rounded-lg bg-background/60 pl-8 md:text-[13px] pointer-coarse:h-11"
           />
         </div>
       </div>
@@ -314,11 +318,11 @@ export default function DashboardSidebar({
           <div className="flex min-w-0 flex-col gap-5 px-3 pb-4">
             <section>
               <div className="mb-1.5 flex items-center justify-between px-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/60">
+                <span className="text-xs font-medium text-muted-foreground">
                   Chats
                 </span>
                 {!conversationsLoading && conversations.length > 0 && (
-                  <span className="text-[11px] tabular-nums text-muted-foreground/60">
+                  <span className="text-xs tabular-nums text-muted-foreground">
                     {visibleConversations.length}
                   </span>
                 )}
@@ -332,7 +336,7 @@ export default function DashboardSidebar({
                     </div>
                   ))
                 ) : visibleConversations.length === 0 ? (
-                  <p className="px-2 py-2 text-[13px] text-muted-foreground/70">
+                  <p className="px-2 py-2 text-[13px] text-muted-foreground">
                     {needle ? "No chats match your search." : "Your saved chats will show up here."}
                   </p>
                 ) : (
@@ -341,43 +345,44 @@ export default function DashboardSidebar({
                     return (
                       <div
                         key={conversation.id}
-                        onClick={() => onSelectConversation(conversation.id)}
-                        title={conversation.title}
                         className={cn(
-                          "group flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors",
+                          "group flex items-center rounded-lg transition-colors",
                           isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/50"
                         )}
                       >
-                        <span className="min-w-0 flex-1 truncate text-[13px] leading-6">
-                          {conversation.title}
-                        </span>
+                        <button
+                          onClick={() => onSelectConversation(conversation.id)}
+                          title={conversation.title}
+                          aria-current={isActive ? "true" : undefined}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+                        >
+                          <span className="min-w-0 flex-1 truncate text-[13px] leading-6">{conversation.title}</span>
+                          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                            {shortAge(conversation.updated_at)}
+                          </span>
+                        </button>
 
-                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/60 group-hover:hidden">
-                          {shortAge(conversation.updated_at)}
-                        </span>
-
-                        <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                          <button
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              promptRenameConversation(conversation)
-                            }}
-                            title="Rename chat"
-                            className="rounded p-1 text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            aria-label={`Options for ${conversation.title}`}
+                            className="mx-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-[opacity,color] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
                           >
-                            <Pencil className="size-3.5" />
-                          </button>
-                          <button
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              openDeleteConfirm("conversation", conversation.id)
-                            }}
-                            title="Delete chat"
-                            className="rounded p-1 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        </span>
+                            <MoreHorizontal className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => setRenaming(conversation)}>
+                              <Pencil />
+                              Rename
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() => openDeleteConfirm("conversation", conversation.id)}
+                            >
+                              <Trash2 />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     )
                   })
@@ -387,11 +392,11 @@ export default function DashboardSidebar({
 
             <section>
               <div className="mb-1.5 flex items-center justify-between px-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/60">
+                <span className="text-xs font-medium text-muted-foreground">
                   Documents
                 </span>
                 {!loading && documents.length > 0 && (
-                  <span className="text-[11px] tabular-nums text-muted-foreground/60">
+                  <span className="text-xs tabular-nums text-muted-foreground">
                     {visibleDocuments.length}
                   </span>
                 )}
@@ -406,11 +411,11 @@ export default function DashboardSidebar({
                     </div>
                   ))
                 ) : documents.length === 0 ? (
-                  <p className="px-2 py-2 text-[13px] text-muted-foreground/70">
+                  <p className="px-2 py-2 text-[13px] text-muted-foreground">
                     Upload a document to get started.
                   </p>
                 ) : visibleDocuments.length === 0 ? (
-                  <p className="px-2 py-2 text-[13px] text-muted-foreground/70">
+                  <p className="px-2 py-2 text-[13px] text-muted-foreground">
                     No documents match your search.
                   </p>
                 ) : (
@@ -419,44 +424,48 @@ export default function DashboardSidebar({
                     return (
                       <div
                         key={doc.doc_id}
-                        onClick={() => doc.status === "done" && onSelectDocument(doc.doc_id)}
                         className={cn(
-                          "group flex items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors",
-                          doc.status === "done" ? "cursor-pointer" : "cursor-default",
+                          "group flex items-center rounded-lg border transition-colors",
                           isActive
                             ? "border-primary/40 bg-sidebar-accent"
                             : "border-border/60 bg-background/40 hover:border-border hover:bg-background/70"
                         )}
                       >
+                        <button
+                          onClick={() => onSelectDocument(doc.doc_id)}
+                          disabled={doc.status !== "done"}
+                          aria-current={isActive ? "true" : undefined}
+                          className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2.5 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
                         <span
+                          aria-hidden
                           className={cn(
                             "mt-1.5 size-1.5 shrink-0 rounded-full",
                             doc.status === "done" && "bg-primary",
                             doc.status === "failed" && "bg-destructive",
-                            doc.status === "processing" && "animate-pulse bg-amber-500"
+                            doc.status === "processing" && "animate-pulse bg-warning"
                           )}
                         />
 
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] font-medium leading-5" title={doc.filename}>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium leading-5" title={doc.filename}>
                             {doc.filename}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground/70">
+                          </span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
                             {doc.status === "processing"
                               ? "Indexing…"
                               : doc.status === "failed"
                                 ? "Failed to index"
                                 : `Indexed · ${longAge(doc.upload_time)}`}
-                          </p>
-                        </div>
+                          </span>
+                        </span>
+                        </button>
 
                         <button
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            openDeleteConfirm("document", doc.doc_id)
-                          }}
+                          onClick={() => openDeleteConfirm("document", doc.doc_id)}
                           title="Delete document"
-                          className="rounded p-1 text-muted-foreground/60 opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                          aria-label={`Delete ${doc.filename}`}
+                          className="mx-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-[opacity,color,background-color] hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -470,10 +479,10 @@ export default function DashboardSidebar({
                 id="tour-workspace"
                 onClick={onSelectWorkspace}
                 className={cn(
-                  "mt-2 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-colors",
+                  "mt-2 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-colors pointer-coarse:min-h-11",
                   activeDocId === null
                     ? "font-medium text-primary"
-                    : "text-primary/80 hover:bg-sidebar-accent/50 hover:text-primary"
+                    : "text-primary hover:bg-sidebar-accent/50"
                 )}
               >
                 <MessagesSquare className="size-3.5 shrink-0" />
@@ -487,6 +496,7 @@ export default function DashboardSidebar({
       <div id="tour-apikey" className="flex-shrink-0 border-t border-sidebar-border">
         <button
           onClick={() => setSettingsOpen(!settingsOpen)}
+          aria-expanded={settingsOpen}
           className="flex w-full items-center justify-between gap-2 px-4 py-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         >
           <span className="flex items-center gap-2">
@@ -496,7 +506,7 @@ export default function DashboardSidebar({
           <span className="flex items-center gap-1.5">
             <span
               className={cn(
-                "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                "rounded-full px-2 py-0.5 text-xs font-medium",
                 KEY_BADGE[keyStatus].className
               )}
             >
@@ -513,6 +523,11 @@ export default function DashboardSidebar({
       </div>
 
       {confirmDialog}
+      <RenameDialog
+        conversation={renaming}
+        onClose={() => setRenaming(null)}
+        onRename={onRenameConversation}
+      />
     </div>
   )
 }

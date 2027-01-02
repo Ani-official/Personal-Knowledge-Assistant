@@ -7,29 +7,29 @@ import { cn } from "@/lib/utils"
 
 const faqs = [
   {
-    question: "What makes the answers feel more reliable than a normal chat bot?",
+    question: "How is this different from a normal chatbot?",
     answer:
-      "EvidentiaAI is designed around retrieval-augmented generation. Instead of answering from general model memory alone, it first pulls from the context inside your uploaded files and shapes the response around that material.",
+      "It searches your documents first and asks the AI model to answer only from the passages it finds. You see those passages with the answer. AI can still make mistakes, so check the evidence for anything important.",
   },
   {
     question: "What document formats are supported?",
     answer:
-      "The current workspace supports PDF, plain text (.txt), Markdown (.md), and HTML files. The upload flow is intentionally simple so people can start asking questions quickly.",
+      "PDF, plain text (.txt), Markdown (.md), and HTML files up to 10 MB. Scanned or image-only PDFs aren't supported, because they contain no readable text.",
   },
   {
-    question: "Can I ask follow-up questions without repeating the whole prompt?",
+    question: "Can I ask follow-up questions?",
     answer:
-      "Yes. The conversation is meant to feel iterative, so you can refine, compare, or go deeper into the same source material without restating every detail each time.",
+      "Yes, in the same chat. Each question is answered on its own from your documents, so include the details that matter rather than relying on earlier messages.",
   },
   {
     question: "Do I need my own API key?",
     answer:
-      "No. The product works out of the box, and you can optionally connect your own OpenRouter key if you want broader model choice or tighter control over usage.",
+      "No. You can start without one, and link your own OpenRouter key if you want to use your own limits.",
   },
   {
-    question: "Is the interface built for mobile as well as desktop?",
+    question: "Where does my document text go?",
     answer:
-      "Yes. The landing page and the product flow are responsive, with spacing, motion, and layout tuned to feel intentional on mobile, tablet, and desktop.",
+      "We store the extracted text, not the original file. To index and answer, text is sent to Jina AI, and the passages relevant to your question go to the AI model through OpenRouter. The privacy page has the details.",
   },
 ]
 
@@ -40,12 +40,12 @@ export default function FaqSection() {
     <section id="faq" className="px-4 py-24 sm:px-6">
       <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.9fr_1.1fr]">
         <div className="premium-panel rounded-[2rem] p-8 sm:p-10">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-muted-foreground/75">FAQ</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-muted-foreground">FAQ</p>
           <h2 className="mt-4 text-balance font-display text-4xl font-semibold tracking-tight sm:text-5xl">
-            The details people care about before they trust an AI workspace.
+            Questions worth asking before you upload.
           </h2>
           <p className="mt-5 max-w-md text-lg leading-8 text-muted-foreground">
-            The copy here now focuses on source fidelity, workflow clarity, and how the product behaves once real files are uploaded.
+            What it does, what it doesn't, and where your text goes.
           </p>
         </div>
 
@@ -57,11 +57,15 @@ export default function FaqSection() {
               <div
                 key={faq.question}
                 className={cn(
-                  "premium-panel overflow-hidden rounded-[1.5rem] transition-all duration-300",
-                  isOpen ? "border-primary/30 shadow-lg shadow-primary/10" : "border-border/60"
+                  "premium-panel overflow-hidden rounded-[1.5rem] transition-[border-color] duration-200",
+                  isOpen ? "border-primary/30" : "border-border/60"
                 )}
               >
+                <h3>
                 <button
+                  id={`faq-question-${i}`}
+                  aria-expanded={isOpen}
+                  aria-controls={`faq-answer-${i}`}
                   onClick={() => setOpenIndex(isOpen ? null : i)}
                   className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
                 >
@@ -73,15 +77,22 @@ export default function FaqSection() {
                     )}
                   />
                 </button>
+                </h3>
+                {/* Grid rows animate to the answer's real height, so none is cut off. */}
                 <div
+                  id={`faq-answer-${i}`}
+                  role="region"
+                  aria-labelledby={`faq-question-${i}`}
                   className={cn(
-                    "overflow-hidden transition-all duration-200",
-                    isOpen ? "max-h-56" : "max-h-0"
+                    "grid transition-[grid-template-rows,visibility] duration-200 ease-out motion-reduce:transition-none",
+                    isOpen ? "visible grid-rows-[1fr]" : "invisible grid-rows-[0fr]"
                   )}
                 >
-                  <p className="border-t border-border/40 px-6 pb-6 pt-4 text-sm leading-7 text-muted-foreground">
-                    {faq.answer}
-                  </p>
+                  <div className="overflow-hidden">
+                    <p className="border-t border-border/40 px-6 pb-6 pt-4 text-sm leading-7 text-muted-foreground">
+                      {faq.answer}
+                    </p>
+                  </div>
                 </div>
               </div>
             )
