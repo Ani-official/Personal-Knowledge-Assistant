@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useState, useEffect, useRef } from "react"
+import { createContext, useContext, useState, useEffect, useMemo, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Loader2,
@@ -20,7 +20,9 @@ import { ModelSelector } from "./model-selector"
 import UploadFAB from "@/components/ui/upload-fab"
 import { cn, scrollBehavior } from "@/lib/utils"
 import { apiFetch, apiJson } from "@/lib/api"
+import { citedNumbers, remarkCitations, stripCitations, stripUnfinishedCitation } from "@/lib/citations"
 import { getLocalApiKey, hasOwnApiKey } from "@/lib/api-key"
+import { DEFAULT_MODEL, getSavedModel } from "@/lib/models"
 import { reportError, showErrorDialog } from "@/lib/error-dialog"
 import type { ChatMessage, ConversationDetail, ConversationSummary, Source } from "./types"
 
@@ -134,7 +136,40 @@ function CodeBlock({
   )
 }
 
+type Citable = { sources: Source[]; onOpenSource: (source: Source) => void }
+
+const CitableContext = createContext<Citable>({ sources: [], onOpenSource: () => {} })
+
+const numberStyle =
+  "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-evidence px-1 font-sans text-[11px] font-semibold not-italic leading-none tabular-nums text-evidence-foreground"
+
+/** A small number after a claim. Opens the passage the claim came from. */
+function Citation({ number }: { number: number }) {
+  const { sources, onOpenSource } = useContext(CitableContext)
+  const source = sources.find((item) => item.number === number)
+  if (!source) return null
+
+  const where = source.page ? `${source.filename}, page ${source.page}` : source.filename
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenSource(source)}
+      aria-label={`Passage ${number}: ${where}`}
+      title={where}
+      // The invisible edge makes it easier to hit than it looks.
+      className={cn(
+        numberStyle,
+        "relative ml-1 align-[2px] outline-none transition-shadow after:absolute after:-inset-x-0.5 after:-inset-y-2 hover:ring-2 hover:ring-evidence-line focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-6 pointer-coarse:min-w-6 pointer-coarse:text-xs"
+      )}
+    >
+      {number}
+    </button>
+  )
+}
+
 const markdownComponents: Components = {
+  // Only our own plugin produces these; HTML in an answer is not rendered.
+  cite: ({ node }) => <Citation number={Number(node?.properties.dataNumber)} />,
   p: ({ children }) => (
     <p className="my-4 text-[15px] leading-7 text-foreground">{children}</p>
   ),
@@ -221,20 +256,33 @@ const markdownComponents: Components = {
 function MarkdownMessage({
   text,
   streaming = false,
+  sources,
+  onOpenSource,
 }: {
   text: string
   streaming?: boolean
+  sources: Source[]
+  onOpenSource: (source: Source) => void
 }) {
-  const content = normalizeMarkdownText(text)
+  // Answers saved before citations have unnumbered passages, and are left as is.
+  const known = useMemo(() => new Set(sources.flatMap((source) => source.number ?? [])), [sources])
+  const citable = useMemo(() => ({ sources, onOpenSource }), [sources, onOpenSource])
+  const normalized = normalizeMarkdownText(text)
+  const content = streaming && known.size > 0 ? stripUnfinishedCitation(normalized) : normalized
 
   if (!content && !streaming) return null
 
   return (
     <div className={cn("markdown-message max-w-none text-foreground", streaming && "typing-cursor")}>
       {content ? (
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-          {content}
-        </ReactMarkdown>
+        <CitableContext.Provider value={citable}>
+          <ReactMarkdown
+            remarkPlugins={known.size > 0 ? [remarkGfm, [remarkCitations, { known }]] : [remarkGfm]}
+            components={markdownComponents}
+          >
+            {content}
+          </ReactMarkdown>
+        </CitableContext.Provider>
       ) : (
         <span>&nbsp;</span>
       )}
@@ -282,11 +330,8 @@ export default function ChatPanel({
   const [loading, setLoading] = useState(false)
   const [conversationLoading, setConversationLoading] = useState(false)
   const [aiTyping, setAiTyping] = useState("")
-  const [selectedModel, setSelectedModel] = useState(
-    () =>
-      (typeof window !== "undefined" && localStorage.getItem("selected-model")) ||
-      "meta-llama/llama-3.3-70b-instruct:free"
-  )
+  const [typingSources, setTypingSources] = useState<Source[]>([])
+  const [selectedModel, setSelectedModel] = useState(() => getSavedModel() ?? DEFAULT_MODEL)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   // Before the first word arrives: looking for passages, then writing.
   const [waitingFor, setWaitingFor] = useState<"passages" | "answer" | null>(null)
@@ -399,6 +444,7 @@ export default function ChatPanel({
     setMessages((prev) => [...prev, userMessage])
     setInput("")
     setAiTyping("")
+    setTypingSources([])
     setWaitingFor("passages")
     followRef.current = true
     setLoading(true)
@@ -443,6 +489,7 @@ export default function ChatPanel({
       let aiResponse = ""
       let pendingSources: Source[] = []
       let finalized = false
+      let buffer = ""
       setWaitingFor("answer")
 
       const finalizeMessage = async () => {
@@ -464,9 +511,12 @@ export default function ChatPanel({
           await finalizeMessage()
           break
         }
-        const chunk = decoder.decode(value, { stream: true })
+        // A long event can arrive in pieces: keep the unfinished line for later.
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split("\n")
+        buffer = lines.pop() ?? ""
 
-        for (const line of chunk.split("\n")) {
+        for (const line of lines) {
           if (!line.startsWith("data: ")) continue
           const data = line.slice(6).trim()
           if (!data) continue
@@ -509,7 +559,9 @@ export default function ChatPanel({
               return
             }
             if (parsed?.sources) {
+              // All passages come first, then again only those worth keeping.
               pendingSources = parsed.sources
+              setTypingSources(parsed.sources)
               continue
             }
             const delta = parsed?.choices?.[0]?.delta?.content
@@ -616,7 +668,12 @@ export default function ChatPanel({
             {loading && (aiTyping || waitingFor) && (
               <AnswerRow>
                 {aiTyping ? (
-                  <MarkdownMessage text={aiTyping} streaming />
+                  <MarkdownMessage
+                    text={aiTyping}
+                    streaming
+                    sources={typingSources}
+                    onOpenSource={onOpenSource}
+                  />
                 ) : (
                   <p role="status" className="animate-pulse py-0.5 text-[15px] leading-7 text-muted-foreground">
                     {waitingFor === "passages"
@@ -704,12 +761,7 @@ export default function ChatPanel({
             <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
               <div className="flex min-w-0 items-center gap-2">
                 <div className="max-w-[200px]">
-                  <ModelSelector
-                    onChange={(model) => {
-                      setSelectedModel(model)
-                      localStorage.setItem("selected-model", model)
-                    }}
-                  />
+                  <ModelSelector value={selectedModel} onChange={setSelectedModel} />
                 </div>
                 <UploadFAB
                   onUpload={onUpload}
@@ -768,21 +820,28 @@ function AnswerRow({ children }: { children: React.ReactNode }) {
   )
 }
 
-const VISIBLE_PASSAGES = 2
+const MIN_VISIBLE = 2
+const MAX_VISIBLE = 4
 
 /**
- * The passages the answer was grounded in. The strongest are always on show,
- * since checking them is the point; each opens the reader at that passage.
+ * The passages the answer was grounded in: those it cites, then the strongest
+ * of the rest. The first few are always on show, since checking them is the
+ * point; each opens the reader at that passage.
  */
 function Evidence({
   sources,
+  cited,
   onOpenSource,
 }: {
   sources: Source[]
+  cited: number[]
   onOpenSource: (source: Source) => void
 }) {
   const [showAll, setShowAll] = useState(false)
-  const citable = sources.filter((source) => source.text)
+  const isCited = (source: Source) => source.number !== undefined && cited.includes(source.number)
+  const withText = sources.filter((source) => source.text)
+  const citedCount = withText.filter(isCited).length
+  const citable = [...withText.filter(isCited), ...withText.filter((source) => !isCited(source))]
 
   if (citable.length === 0) {
     // Older answers were stored before passages were kept; name the files at least.
@@ -794,8 +853,9 @@ function Evidence({
     )
   }
 
-  const visible = showAll ? citable : citable.slice(0, VISIBLE_PASSAGES)
-  const hiddenCount = citable.length - VISIBLE_PASSAGES
+  const visibleCount = Math.min(Math.max(citedCount, MIN_VISIBLE), MAX_VISIBLE)
+  const visible = showAll ? citable : citable.slice(0, visibleCount)
+  const hiddenCount = citable.length - visibleCount
 
   return (
     <section aria-label="Evidence">
@@ -813,6 +873,9 @@ function Evidence({
             >
               <span className="flex items-baseline justify-between gap-3 text-[13px]">
                 <span className="flex min-w-0 items-baseline">
+                  {isCited(source) && (
+                    <span className={cn(numberStyle, "mr-2 shrink-0")}>{source.number}</span>
+                  )}
                   <span className="truncate font-medium text-foreground" title={source.filename}>
                     {source.filename}
                   </span>
@@ -850,6 +913,8 @@ function truncatePassage(text: string, limit = 240) {
   return clean.length > limit ? `${clean.slice(0, limit).replace(/\s+\S*$/, "")}…` : clean
 }
 
+const NO_SOURCES: Source[] = []
+
 function MessageBubble({
   type,
   text,
@@ -866,15 +931,17 @@ function MessageBubble({
     )
   }
 
+  const hasNumbers = sources?.some((source) => source.number !== undefined)
+
   return (
     <AnswerRow>
-      <MarkdownMessage text={text} />
+      <MarkdownMessage text={text} sources={sources ?? NO_SOURCES} onOpenSource={onOpenSource} />
       <div className="-ml-2 mt-2">
-        <CopyButton text={text} label="Copy answer" />
+        <CopyButton text={hasNumbers ? stripCitations(text) : text} label="Copy answer" />
       </div>
       {sources && sources.length > 0 && (
         <div className="mt-3">
-          <Evidence sources={sources} onOpenSource={onOpenSource} />
+          <Evidence sources={sources} cited={citedNumbers(text)} onOpenSource={onOpenSource} />
         </div>
       )}
     </AnswerRow>

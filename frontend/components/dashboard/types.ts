@@ -10,6 +10,8 @@ export type DocumentItem = {
 }
 
 export type Source = {
+  /** What the answer cites it as. Missing on answers saved before citations. */
+  number?: number
   doc_id: string
   filename: string
   score: number

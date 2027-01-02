@@ -2,6 +2,7 @@
 import json
 import asyncio
 import logging
+import re
 from typing import Any, AsyncGenerator, List
 
 from openai import AsyncOpenAI
@@ -28,6 +29,14 @@ openai_client = AsyncOpenAI(
 
 EMBED_MODEL = settings.EMBEDDING_MODEL
 MIN_CONTEXT_SCORE = 0.35
+# Passages returned to the client as citable evidence. Every retrieved chunk
+# still reaches the model, and any chunk it cites is returned as well.
+MAX_EVIDENCE_SOURCES = 6
+
+# A citation in an answer: [P1], or several together as [P1, P3]. The "P" keeps
+# them apart from a document's own references, such as the [12] in a paper.
+# The client parses the same form in frontend/lib/citations.ts.
+CITATION = re.compile(r"[\[【]\s*P\d+(?:\s*[,;-]\s*P?\d+)*\s*[\]】]", re.IGNORECASE)
 
 
 def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> List[str]:
@@ -281,6 +290,16 @@ async def stream_text_response(message: str) -> AsyncGenerator[str, None]:
     yield "data: [DONE]\n\n"
 
 
+def select_evidence(sources: List[dict], answer: str) -> List[dict]:
+    """The strongest passages, plus any weaker ones the answer cites."""
+    cited = {int(n) for tag in CITATION.findall(answer) for n in re.findall(r"\d+", tag)}
+    return [
+        source
+        for index, source in enumerate(sources)
+        if index < MAX_EVIDENCE_SOURCES or source["number"] in cited
+    ]
+
+
 async def query_llm(
     question: str,
     chunks: List[str],
@@ -290,7 +309,9 @@ async def query_llm(
 ) -> AsyncGenerator[str, None]:
     """
     Calls OpenRouter with streaming and yields OpenAI-style SSE events.
-    If sources is provided, emits a sources SSE event before [DONE].
+    If sources is provided, they are sent twice: all of them first, so that
+    citations can be opened while the answer is being written, then only those
+    worth keeping with the answer, before [DONE].
     """
     import httpx
 
@@ -299,7 +320,10 @@ async def query_llm(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    formatted_context = "\n\n---\n\n".join(chunks)
+    formatted_context = "\n\n---\n\n".join(
+        f"[P{number}]\n{chunk}" for number, chunk in enumerate(chunks, start=1)
+    )
+    answer = ""
     payload = {
         "model": model_name,
         "messages": [
@@ -310,6 +334,11 @@ async def query_llm(
                     "If the answer is not explicitly supported by the context, reply exactly with: "
                     "\"I couldn't find that in this document.\" "
                     "Do not use outside knowledge. Do not guess. "
+                    "Each passage in the context starts with a label such as [P1]. End every sentence or "
+                    "bullet point that states a fact with the label of the passage it came from, for example: "
+                    "Leave accrues monthly [P2]. If two passages support it, write both: [P1][P3]. "
+                    "Copy labels exactly, use only labels that appear in the context, and do not put them "
+                    "in code blocks or add a list of sources at the end. "
                     "Format the answer in clean Markdown with short paragraphs, blank lines between sections, "
                     "and fenced code blocks when showing code."
                 ),
@@ -328,6 +357,8 @@ async def query_llm(
 
     # Signal to frontend that AI has started
     yield 'data: {"choices":[{"delta":{"content":""}}]}\n\n'
+    if sources:
+        yield f"data: {json.dumps({'sources': sources})}\n\n"
 
     try:
         async with httpx.AsyncClient(timeout=None) as client:
@@ -386,6 +417,7 @@ async def query_llm(
                                 content = parsed["content"]
 
                         if content:
+                            answer += content
                             event = {"choices": [{"delta": {"content": content}}]}
                             yield f"data: {json.dumps(event)}\n\n"
                             await asyncio.sleep(0.02)
@@ -403,5 +435,5 @@ async def query_llm(
         yield f"data: {json.dumps(error_event)}\n\n"
     finally:
         if sources:
-            yield f"data: {json.dumps({'sources': sources})}\n\n"
+            yield f"data: {json.dumps({'sources': select_evidence(sources, answer)})}\n\n"
         yield "data: [DONE]\n\n"
