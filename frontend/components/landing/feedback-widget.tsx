@@ -66,8 +66,9 @@ export default function FeedbackWidget() {
       {/* FAB */}
       <button
         onClick={() => setOpen(true)}
-        // On phones it sits below the footer, where it can't cover the page.
-        className="z-40 mx-auto mb-10 flex min-h-11 items-center gap-2 rounded-full border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary sm:fixed sm:bottom-6 sm:right-6 sm:mb-0 sm:shadow-lg"
+        // It floats only where there is an empty margin for it. On narrower screens
+        // it sits below the footer, where it can't cover the page.
+        className="z-40 mx-auto mb-10 flex min-h-11 items-center gap-2 rounded-full border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary min-[90rem]:fixed min-[90rem]:bottom-6 min-[90rem]:right-6 min-[90rem]:mb-0 min-[90rem]:shadow-lg"
       >
         <MessageSquarePlus className="size-4" />
         Feedback

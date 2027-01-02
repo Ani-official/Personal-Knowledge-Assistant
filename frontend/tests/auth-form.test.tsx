@@ -2,18 +2,18 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import AuthDialog, { validateCredentials } from "@/components/ui/auth-dialog"
+import AuthForm, { validateCredentials } from "@/components/auth/auth-form"
 import { ErrorDialogHost } from "@/components/ui/error-dialog"
 import { getToken, navigation } from "@/lib/session"
 import { apiError, jsonResponse, makeToken, mockFetch } from "./helpers"
 
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "light" }) }))
 
-function renderDialog(props: Parameters<typeof AuthDialog>[0] = {}) {
+function renderForm(props: Parameters<typeof AuthForm>[0] = {}) {
   const user = userEvent.setup({ delay: null })
   render(
     <>
-      <AuthDialog openByDefault hideTrigger {...props} />
+      <AuthForm {...props} />
       <ErrorDialogHost />
     </>
   )
@@ -46,12 +46,12 @@ describe("validateCredentials", () => {
   })
 })
 
-describe("AuthDialog — sign in", () => {
+describe("AuthForm — sign in", () => {
   it("stores the session and continues to the requested page", async () => {
     const go = vi.spyOn(navigation, "go").mockImplementation(() => {})
     const token = makeToken()
     const fetch = mockFetch(jsonResponse(200, { access_token: token, email: "u@example.com" }))
-    const user = renderDialog({ redirectTo: "/dashboard?doc=1" })
+    const user = renderForm({ redirectTo: "/dashboard?doc=1" })
 
     await fill(user, { email: "  u@example.com ", password: "secret" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
@@ -66,7 +66,7 @@ describe("AuthDialog — sign in", () => {
   it("never redirects off-site after sign-in", async () => {
     const go = vi.spyOn(navigation, "go").mockImplementation(() => {})
     mockFetch(jsonResponse(200, { access_token: makeToken(), email: "u@example.com" }))
-    const user = renderDialog({ redirectTo: "//evil.example" })
+    const user = renderForm({ redirectTo: "//evil.example" })
     await fill(user, { email: "u@example.com", password: "secret" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     await waitFor(() => expect(go).toHaveBeenCalledWith("/dashboard"))
@@ -74,7 +74,7 @@ describe("AuthDialog — sign in", () => {
 
   it("shows wrong credentials in a dialog with the error code and reference", async () => {
     mockFetch(apiError(401, "AUTH_INVALID_CREDENTIALS", "x", "req-77"))
-    const user = renderDialog()
+    const user = renderForm()
     await fill(user, { email: "u@example.com", password: "wrong" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
 
@@ -87,7 +87,7 @@ describe("AuthDialog — sign in", () => {
 
   it("offers Google when the account was created with Google", async () => {
     mockFetch(apiError(401, "AUTH_USE_GOOGLE_SIGNIN"))
-    const user = renderDialog()
+    const user = renderForm()
     await fill(user, { email: "g@example.com", password: "whatever" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
 
@@ -98,7 +98,7 @@ describe("AuthDialog — sign in", () => {
 
   it("explains rate limiting", async () => {
     mockFetch(apiError(429, "RATE_LIMITED"))
-    const user = renderDialog()
+    const user = renderForm()
     await fill(user, { email: "u@example.com", password: "x" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     expect((await errorDialog()).getByText("Too many attempts")).toBeInTheDocument()
@@ -106,7 +106,7 @@ describe("AuthDialog — sign in", () => {
 
   it("explains a network failure", async () => {
     mockFetch(new TypeError("Failed to fetch"))
-    const user = renderDialog()
+    const user = renderForm()
     await fill(user, { email: "u@example.com", password: "x" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     expect((await errorDialog()).getByText("Can't reach the server")).toBeInTheDocument()
@@ -114,7 +114,7 @@ describe("AuthDialog — sign in", () => {
 
   it("explains a gateway error page (non-JSON)", async () => {
     mockFetch(new Response("<html>502</html>", { status: 502 }))
-    const user = renderDialog()
+    const user = renderForm()
     await fill(user, { email: "u@example.com", password: "x" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     expect((await errorDialog()).getByText("Service unavailable")).toBeInTheDocument()
@@ -122,7 +122,7 @@ describe("AuthDialog — sign in", () => {
 
   it("rejects a success response without a token", async () => {
     mockFetch(jsonResponse(200, { message: "ok" }))
-    const user = renderDialog()
+    const user = renderForm()
     await fill(user, { email: "u@example.com", password: "x" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     expect((await errorDialog()).getByText("Unexpected response")).toBeInTheDocument()
@@ -131,7 +131,7 @@ describe("AuthDialog — sign in", () => {
 
   it("validates the email before calling the API", async () => {
     const fetch = mockFetch(jsonResponse(200, {}))
-    const user = renderDialog()
+    const user = renderForm()
     await fill(user, { email: "not-an-email", password: "x" })
     await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     expect((await errorDialog()).getByText("Check your email")).toBeInTheDocument()
@@ -139,17 +139,17 @@ describe("AuthDialog — sign in", () => {
   })
 
   it("shows the reason for signing in again", () => {
-    renderDialog({ notice: "Your session expired. Sign in again to pick up where you left off." })
+    renderForm({ notice: "Your session expired. Sign in again to pick up where you left off." })
     expect(screen.getByRole("status")).toHaveTextContent(/session expired/i)
   })
 })
 
-describe("AuthDialog — sign up", () => {
+describe("AuthForm — sign up", () => {
   it("signs the new user in with the token the API returns", async () => {
     const go = vi.spyOn(navigation, "go").mockImplementation(() => {})
     const token = makeToken({ sub: "new@example.com" })
     mockFetch(jsonResponse(201, { access_token: token, email: "new@example.com" }))
-    const user = renderDialog({ mode: "signup" })
+    const user = renderForm({ mode: "signup" })
 
     await fill(user, { email: "new@example.com", password: "longenough", confirm: "longenough" })
     await user.click(screen.getByRole("button", { name: /create account/i }))
@@ -165,7 +165,7 @@ describe("AuthDialog — sign up", () => {
     [{ password: "€".repeat(25), confirm: "€".repeat(25) }, "Password too long"],
   ])("blocks invalid input in a dialog: %o", async (fields, title) => {
     const fetch = mockFetch(jsonResponse(201, {}))
-    const user = renderDialog({ mode: "signup" })
+    const user = renderForm({ mode: "signup" })
     await fill(user, { email: "new@example.com", ...fields })
     await user.click(screen.getByRole("button", { name: /create account/i }))
     expect((await errorDialog()).getByText(title)).toBeInTheDocument()
@@ -174,7 +174,7 @@ describe("AuthDialog — sign up", () => {
 
   it("offers to switch to sign-in when the email is taken", async () => {
     mockFetch(apiError(409, "AUTH_EMAIL_TAKEN"))
-    const user = renderDialog({ mode: "signup" })
+    const user = renderForm({ mode: "signup" })
     await fill(user, { email: "taken@example.com", password: "longenough", confirm: "longenough" })
     await user.click(screen.getByRole("button", { name: /create account/i }))
 
@@ -185,14 +185,14 @@ describe("AuthDialog — sign up", () => {
 
   it("shows server-side password rules in a dialog", async () => {
     mockFetch(apiError(422, "AUTH_PASSWORD_TOO_SHORT"))
-    const user = renderDialog({ mode: "signup" })
+    const user = renderForm({ mode: "signup" })
     await fill(user, { email: "new@example.com", password: "longenough", confirm: "longenough" })
     await user.click(screen.getByRole("button", { name: /create account/i }))
     expect((await errorDialog()).getByText("Password too short")).toBeInTheDocument()
   })
 })
 
-describe("AuthDialog — Google", () => {
+describe("AuthForm — Google", () => {
   it("remembers where to land after the Google round trip", async () => {
     const hrefSetter = vi.fn()
     const original = window.location
@@ -201,7 +201,7 @@ describe("AuthDialog — Google", () => {
       value: { ...original, set href(v: string) { hrefSetter(v) } },
     })
     try {
-      const user = renderDialog({ redirectTo: "/dashboard?doc=9" })
+      const user = renderForm({ redirectTo: "/dashboard?doc=9" })
       await user.click(screen.getByRole("button", { name: /continue with google/i }))
       expect(hrefSetter).toHaveBeenCalledWith("http://api.test/auth/login/google")
       expect(sessionStorage.getItem("post_login_next")).toBe("/dashboard?doc=9")

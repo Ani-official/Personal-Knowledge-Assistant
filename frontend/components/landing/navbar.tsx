@@ -4,7 +4,6 @@ import Link from "next/link"
 import { ArrowRight, Menu, MoonStar } from "lucide-react"
 import { useTheme } from "next-themes"
 
-import AuthDialog from "@/components/ui/auth-dialog"
 import { BRAND_NAME, BrandMark, BrandWordmark } from "@/components/dashboard/brand-mark"
 import {
   DropdownMenu,
@@ -28,14 +27,11 @@ export default function Navbar() {
   const { status } = useAuth()
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/75 backdrop-blur-xl">
-      <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 sm:px-6">
+    <header className="sticky top-0 z-50 bg-background/85 px-5 backdrop-blur-xl sm:px-6">
+      <div className="mx-auto flex h-18 max-w-6xl items-center justify-between">
         <Link href="/" className="flex items-center gap-3 text-lg font-semibold" aria-label={BRAND_NAME}>
-          <BrandMark className="size-10 drop-shadow-md" />
-          <div>
-            <BrandWordmark className="block leading-none" />
-            <div className="mt-1 hidden text-xs font-medium tracking-[0.2em] text-muted-foreground sm:block">GROUNDED Q&amp;A</div>
-          </div>
+          <BrandMark className="size-9 drop-shadow-none" />
+          <BrandWordmark />
         </Link>
 
         <nav className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">
@@ -57,7 +53,9 @@ export default function Navbar() {
               </Link>
             </Button>
           ) : (
-            <AuthDialog />
+            <Button asChild variant="outline" className="h-10 rounded-full px-5">
+              <Link href="/login">Log in</Link>
+            </Button>
           )}
 
           <DropdownMenu>

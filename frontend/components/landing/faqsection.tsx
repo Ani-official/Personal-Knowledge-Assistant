@@ -37,46 +37,34 @@ export default function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0)
 
   return (
-    <section id="faq" className="px-4 py-24 sm:px-6">
-      <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-        <div className="premium-panel rounded-[2rem] p-8 sm:p-10">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-muted-foreground">FAQ</p>
-          <h2 className="mt-4 text-balance font-display text-4xl font-semibold tracking-tight sm:text-5xl">
-            Questions worth asking before you upload.
-          </h2>
-          <p className="mt-5 max-w-md text-lg leading-8 text-muted-foreground">
-            What it does, what it doesn't, and where your text goes.
-          </p>
-        </div>
+    <section id="faq" className="scroll-mt-18 border-t border-border px-5 py-16 sm:px-6 sm:py-24">
+      <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+        <h2 className="text-balance font-display text-3xl font-semibold tracking-tight sm:text-5xl">
+          Questions worth asking before you upload.
+        </h2>
 
-        <div className="space-y-3">
+        <div className="divide-y divide-border border-y border-border">
           {faqs.map((faq, i) => {
             const isOpen = openIndex === i
 
             return (
-              <div
-                key={faq.question}
-                className={cn(
-                  "premium-panel overflow-hidden rounded-[1.5rem] transition-[border-color] duration-200",
-                  isOpen ? "border-primary/30" : "border-border/60"
-                )}
-              >
+              <div key={faq.question}>
                 <h3>
-                <button
-                  id={`faq-question-${i}`}
-                  aria-expanded={isOpen}
-                  aria-controls={`faq-answer-${i}`}
-                  onClick={() => setOpenIndex(isOpen ? null : i)}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
-                >
-                  <span className="text-sm font-semibold sm:text-base">{faq.question}</span>
-                  <ChevronDown
-                    className={cn(
-                      "size-4 flex-shrink-0 text-muted-foreground transition-transform duration-200",
-                      isOpen && "rotate-180 text-primary"
-                    )}
-                  />
-                </button>
+                  <button
+                    id={`faq-question-${i}`}
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-answer-${i}`}
+                    onClick={() => setOpenIndex(isOpen ? null : i)}
+                    className="flex w-full items-center justify-between gap-4 py-5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="font-medium">{faq.question}</span>
+                    <ChevronDown
+                      className={cn(
+                        "size-4 flex-shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
+                        isOpen && "rotate-180 text-primary"
+                      )}
+                    />
+                  </button>
                 </h3>
                 {/* Grid rows animate to the answer's real height, so none is cut off. */}
                 <div
@@ -89,7 +77,7 @@ export default function FaqSection() {
                   )}
                 >
                   <div className="overflow-hidden">
-                    <p className="border-t border-border/40 px-6 pb-6 pt-4 text-sm leading-7 text-muted-foreground">
+                    <p className="max-w-[65ch] pb-6 leading-7 text-muted-foreground">
                       {faq.answer}
                     </p>
                   </div>

@@ -121,12 +121,11 @@ describe("login page", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/dashboard"))
   })
 
-  it("closing the dialog returns home", async () => {
+  it("links back home", async () => {
     at("/login")
     render(<LoginPage />)
     await screen.findByText("Welcome back")
-    await userEvent.keyboard("{Escape}")
-    expect(router.push).toHaveBeenCalledWith("/")
+    expect(screen.getByRole("link", { name: "EvidentiaAI" })).toHaveAttribute("href", "/")
   })
 })
 
