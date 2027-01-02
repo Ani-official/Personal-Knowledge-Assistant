@@ -87,6 +87,54 @@ describe("ChatPanel evidence", () => {
   })
 })
 
+const numbered = (...numbers: number[]): Source[] => numbers.map((n) => ({ ...passage(n), number: n }))
+
+describe("ChatPanel citations", () => {
+  const open = async (sources: Source[], content: string, onOpenSource = vi.fn()) => {
+    routeFetch({ "/conversations/c1": () => conversation(sources, content) })
+    renderPanel({ activeConversationId: "c1", onOpenSource })
+    await screen.findByRole("button", { name: "Copy answer" })
+    return onOpenSource
+  }
+
+  it("opens the passage a claim came from", async () => {
+    const onOpenSource = await open(numbered(1, 2, 3), "You get **24 days** [P3]. Ask early [P1, P2].")
+    expect(screen.getByText(/You get/).textContent).toBe("You get 24 days3. Ask early12.")
+    await userEvent.click(screen.getByRole("button", { name: "Passage 3: handbook.pdf, page 3" }))
+    expect(onOpenSource).toHaveBeenCalledWith(numbered(3)[0])
+  })
+
+  it("drops a citation with no matching passage", async () => {
+    await open(numbered(1, 2), "You get 24 days [P9].")
+    expect(screen.getByText("You get 24 days.")).toBeInTheDocument()
+  })
+
+  it("leaves the document's own references and code alone", async () => {
+    await open(numbered(1, 2), "As shown in [1], run `x[P1]`.")
+    expect(screen.getByText(/As shown/).textContent).toBe("As shown in [1], run x[P1].")
+    expect(screen.queryByRole("button", { name: /^Passage/ })).not.toBeInTheDocument()
+  })
+
+  it("leaves answers saved before citations as they were", async () => {
+    await open([passage(1)], "Priority [P1] items.")
+    expect(screen.getByText("Priority [P1] items.")).toBeInTheDocument()
+  })
+
+  it("lists cited passages first", async () => {
+    await open(numbered(1, 2, 3, 4, 5), "One [P5]. Two [P3].")
+    const list = screen.getByRole("region", { name: "Evidence" })
+    expect(list).toHaveTextContent(/Passage number 3\..*Passage number 5\./)
+    expect(list).not.toHaveTextContent("Passage number 1.")
+  })
+
+  it("copies the answer without citations", async () => {
+    const user = userEvent.setup()
+    await open(numbered(1), "You get 24 days [P1].")
+    await user.click(screen.getByRole("button", { name: "Copy answer" }))
+    expect(await navigator.clipboard.readText()).toBe("You get 24 days.")
+  })
+})
+
 describe("ChatPanel sending", () => {
   it("says what it is doing, then keeps the new chat on screen without reloading it", async () => {
     let respond!: (response: Response) => void
@@ -112,6 +160,33 @@ describe("ChatPanel sending", () => {
     expect(screen.getByText("24 days.")).toBeInTheDocument()
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
     expect(fetch.mock.calls.some(([url]) => String(url).includes("/conversations/c9"))).toBe(false)
+  })
+})
+
+describe("ChatPanel streaming", () => {
+  it("handles events split across network chunks, and cites while still writing", async () => {
+    let body!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({ start: (controller) => void (body = controller) })
+    routeFetch({ "/chat/": () => new Response(stream, { status: 200 }) })
+    renderPanel()
+    await userEvent.type(screen.getByRole("textbox", { name: "Your question" }), "Hi")
+    await userEvent.click(screen.getByRole("button", { name: "Send question" }))
+
+    const send = (text: string) => body.enqueue(new TextEncoder().encode(text))
+    const delta = (content: string) => sse({ choices: [{ delta: { content } }] })
+    const first = sse({ sources: numbered(1, 2) })
+    send(first.slice(0, 40))
+    send(first.slice(40))
+    send(delta("You get 24 days [P"))
+    expect(await screen.findByText("You get 24 days")).toBeInTheDocument()
+    send(delta("1]."))
+    expect(await screen.findByRole("button", { name: /^Passage 1:/ })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Copy answer" })).not.toBeInTheDocument()
+
+    send(sse({ sources: numbered(1) }, "[DONE]"))
+    expect(await screen.findByRole("button", { name: "Copy answer" })).toBeInTheDocument()
+    expect(screen.getByText(/You get/).textContent).toBe("You get 24 days1.")
+    expect(screen.queryByText(/sources/)).not.toBeInTheDocument()
   })
 })
 

@@ -34,9 +34,8 @@ router = APIRouter()
 limiter = Limiter(key_func=get_remote_address)
 
 MAX_QUESTION_LENGTH = 2000
-# Passages returned to the client as citable evidence. Every retrieved chunk
-# still reaches the model; this only caps what the reader can open.
-MAX_EVIDENCE_SOURCES = 6
+# OpenRouter picks an available free model, so this cannot be retired like one.
+DEFAULT_MODEL = "openrouter/free"
 
 
 async def persist_streaming_response(
@@ -82,7 +81,7 @@ async def chat_with_doc(
     scope: str = Body("document"),
     conversation_id: str | None = Body(None),
     api_key: str | None = Body(None),
-    model: str = Body("meta-llama/llama-3.3-70b-instruct:free"),
+    model: str = Body(DEFAULT_MODEL),
     user: str = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -175,13 +174,14 @@ async def chat_with_doc(
 
         sources = [
             {
+                "number": number,
                 "doc_id": match["doc_id"],
                 "filename": doc_id_to_filename.get(match["doc_id"], match["doc_id"]),
                 "score": round(match["score"], 3),
                 "page": match.get("page"),
                 "text": match["text"],
             }
-            for match in matches[:MAX_EVIDENCE_SOURCES]
+            for number, match in enumerate(matches, start=1)
         ]
 
         return StreamingResponse(
@@ -220,13 +220,14 @@ async def chat_with_doc(
 
     sources = [
         {
+            "number": number,
             "doc_id": doc_id,
             "filename": document.filename if document else doc_id,
             "score": round(match["score"], 3),
             "page": match.get("page"),
             "text": match["text"],
         }
-        for match in matches[:MAX_EVIDENCE_SOURCES]
+        for number, match in enumerate(matches, start=1)
     ]
 
     return StreamingResponse(
